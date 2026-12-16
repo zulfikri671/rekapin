@@ -1,0 +1,21 @@
+{
+  "name": "REKAPIN — Rekap Nilai, Absensi, dan Keaktifan",
+  "short_name": "REKAPIN",
+  "description": "Rekap absensi, keaktifan, dan nilai siswa UPT SMP Negeri 4 Gresik",
+  "lang": "id",
+  "start_url": "./index.html#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1B2A6B",
+  "theme_color": "#1B2A6B",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Absensi hari ini", "url": "./index.html#/absensi", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Keaktifan", "url": "./index.html#/keaktifan", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

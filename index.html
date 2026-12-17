@@ -7,8 +7,9 @@
   <!-- Terapkan tema tersimpan SEBELUM render agar tidak berkedip -->
   <script>
     (function () {
-      var t = null;
-      try { t = localStorage.getItem('theme'); } catch (e) {}
+      var t = null, pin = null;
+      try { t = localStorage.getItem('theme'); pin = localStorage.getItem('sidebarPinned'); } catch (e) {}
+      if (pin === '1') document.documentElement.classList.add('sidebar-pinned');
       if (!t) t = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
       document.documentElement.setAttribute('data-bs-theme', t);
@@ -25,9 +26,9 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <!-- Pustaka di-host sendiri (tanpa CDN): cepat, bisa dibuka offline sebagai PWA -->
   <link rel="preload" href="./vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link href="./vendor/bootstrap.min.css?v=1.1.0" rel="stylesheet">
-  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.1.0" rel="stylesheet">
-  <link href="./css/style.css?v=1.1.0" rel="stylesheet">
+  <link href="./vendor/bootstrap.min.css?v=1.3.0" rel="stylesheet">
+  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.3.0" rel="stylesheet">
+  <link href="./css/style.css?v=1.3.0" rel="stylesheet">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke konten</a>
@@ -68,24 +69,25 @@
   <nav id="sidebar" class="sidebar" aria-label="Menu utama">
     <div class="sidebar-header">
       <span class="app-mark logo"><img id="appLogo" src="./img/logo.png" alt="Logo UPT SMP Negeri 4 Gresik" width="40" height="48"></span>
-      <div>
+      <div class="hide-mini">
         <h5 id="appTitle">REKAPIN</h5>
         <small id="appSubtitle">SMP Teacher Portal</small>
       </div>
     </div>
     <ul class="sidebar-nav">
-      <li><a href="#/dashboard" class="nav-link active" data-section="dashboard"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Dashboard</span></a></li>
-      <li><a href="#/kelasMapel" class="nav-link" data-section="kelasMapel"><i class="bi bi-mortarboard" aria-hidden="true"></i><span>Kelas &amp; Mapel</span></a></li>
-      <li><a href="#/absensi" class="nav-link" data-section="absensi"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span>Absensi</span></a></li>
-      <li><a href="#/keaktifan" class="nav-link" data-section="keaktifan"><i class="bi bi-star" aria-hidden="true"></i><span>Keaktifan</span></a></li>
-      <li><a href="#/nilai" class="nav-link" data-section="nilai"><i class="bi bi-journal-check" aria-hidden="true"></i><span>Nilai</span></a></li>
-      <li><a href="#/rekap" class="nav-link" data-section="rekap"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i><span>Rekap</span></a></li>
-      <li><a href="#/pengaturan" class="nav-link" data-section="pengaturan"><i class="bi bi-gear" aria-hidden="true"></i><span>Pengaturan</span></a></li>
+      <li><a href="#/dashboard" class="nav-link active" data-section="dashboard" data-tip="Dashboard"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span class="hide-mini">Dashboard</span></a></li>
+      <li><a href="#/kelasMapel" class="nav-link" data-section="kelasMapel" data-tip="Kelas &amp; Mapel"><i class="bi bi-mortarboard" aria-hidden="true"></i><span class="hide-mini">Kelas &amp; Mapel</span></a></li>
+      <li><a href="#/absensi" class="nav-link" data-section="absensi" data-tip="Absensi"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="hide-mini">Absensi</span></a></li>
+      <li><a href="#/keaktifan" class="nav-link" data-section="keaktifan" data-tip="Keaktifan"><i class="bi bi-star" aria-hidden="true"></i><span class="hide-mini">Keaktifan</span></a></li>
+      <li><a href="#/nilai" class="nav-link" data-section="nilai" data-tip="Nilai"><i class="bi bi-journal-check" aria-hidden="true"></i><span class="hide-mini">Nilai</span></a></li>
+      <li><a href="#/rekap" class="nav-link" data-section="rekap" data-tip="Rekap"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i><span class="hide-mini">Rekap</span></a></li>
+      <li><a href="#/pengaturan" class="nav-link" data-section="pengaturan" data-tip="Pengaturan"><i class="bi bi-gear" aria-hidden="true"></i><span class="hide-mini">Pengaturan</span></a></li>
     </ul>
     <div class="sidebar-footer">
-      <button type="button" class="btn-side" id="btnPasang" data-action="pasang-app" hidden><i class="bi bi-phone" aria-hidden="true"></i>Pasang aplikasi</button>
-      <button type="button" class="btn-side" data-action="keluar"><i class="bi bi-box-arrow-left" aria-hidden="true"></i>Keluar</button>
-      <span id="semesterLabel" class="px-3">&nbsp;</span>
+      <button type="button" class="btn-side" id="btnPasang" data-action="pasang-app" data-tip="Pasang aplikasi" hidden><i class="bi bi-phone" aria-hidden="true"></i><span class="hide-mini">Pasang aplikasi</span></button>
+      <button type="button" class="btn-side" data-action="keluar" data-tip="Keluar"><i class="bi bi-box-arrow-left" aria-hidden="true"></i><span class="hide-mini">Keluar</span></button>
+      <button type="button" class="btn-side" data-action="toggle-sidebar" data-tip="Kunci sidebar" aria-pressed="false" aria-label="Kunci sidebar tetap terbuka"><i class="bi bi-pin-angle" aria-hidden="true"></i><span class="hide-mini">Kunci sidebar</span></button>
+      <span id="semesterLabel" class="px-3 hide-mini">&nbsp;</span>
     </div>
   </nav>
 
@@ -109,6 +111,7 @@
             <p class="px-3 py-2 mb-0 text-muted small">Belum ada pengingat.</p>
           </div>
         </div>
+        <button class="icon-btn outbox-btn" type="button" id="outboxBtn" data-action="outbox" hidden aria-label="Perubahan menunggu dikirim"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><span class="outbox-n" id="outboxN">0</span></button>
         <button class="icon-btn" type="button" id="darkModeToggle" data-action="toggle-theme" aria-pressed="false" aria-label="Mode gelap"><i class="bi bi-moon" aria-hidden="true"></i></button>
         <span class="topbar-sep" aria-hidden="true"></span>
         <div class="user-chip">
@@ -191,9 +194,11 @@
           <div class="f-item"><label class="form-label" for="absTanggal">Tanggal</label><input type="date" class="form-control" id="absTanggal" data-filter="absensi"></div>
           <div class="f-end" id="absSave" aria-live="polite"></div>
         </div>
+        <p class="jadwal-info" id="absJadwalInfo" hidden></p>
       </div>
       <div class="sum-grid" id="absSummary" aria-live="polite" data-reveal></div>
       <div id="tableAbsensi" data-reveal></div>
+      <div id="jurnalBox" class="mt-4" data-reveal></div>
       <div class="bulk-bar" id="bulkBar" role="toolbar" aria-label="Ubah status siswa terpilih">
         <span class="bulk-count" id="bulkCount">0 dipilih</span>
         <button type="button" class="seg-btn h" data-action="bulk-status" data-status="H" aria-label="Jadikan Hadir">H</button>
@@ -213,8 +218,12 @@
           <div class="f-item"><label class="form-label" for="aktTanggal">Tanggal</label><input type="date" class="form-control" id="aktTanggal" data-filter="keaktifan"></div>
           <div class="f-end" id="aktSave" aria-live="polite"></div>
         </div>
+        <p class="jadwal-info" id="aktJadwalInfo" hidden></p>
       </div>
-      <div class="info-note" data-reveal><i class="bi bi-info-circle" aria-hidden="true"></i><p class="mb-0" id="aktInfo">Poin Benar dan Salah dapat diubah di <a href="#/pengaturan" data-section="pengaturan">Pengaturan</a>.</p></div>
+      <div class="akt-bar" data-reveal>
+        <div class="info-note mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i><p class="mb-0" id="aktInfo">Poin Benar dan Salah dapat diubah di <a href="#/pengaturan" data-section="pengaturan">Pengaturan</a>.</p></div>
+        <button type="button" class="btn btn-primary btn-acak" data-action="panggil-acak" id="btnAcak"><i class="bi bi-shuffle" aria-hidden="true"></i> Panggil acak</button>
+      </div>
       <div id="tableKeaktifan" data-reveal></div>
     </section>
 
@@ -226,8 +235,14 @@
           <div class="f-item"><label class="form-label" for="nilMapel">Mata Pelajaran</label><select class="form-select" id="nilMapel" data-filter="nilai"></select></div>
           <div class="f-end" id="nilSave" aria-live="polite"></div>
         </div>
+        <p class="jadwal-info" id="nilJadwalInfo" hidden></p>
       </div>
-      <form id="formNilai" novalidate>
+      <div class="tabs-line" role="tablist" aria-label="Bagian nilai" data-reveal>
+        <button type="button" role="tab" aria-selected="true" data-tab="nil" data-pane="input">Input nilai</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="nil" data-pane="remedial">Remedial &amp; pengayaan</button>
+      </div>
+      <div data-tabpane="nil-remedial" hidden><div id="tableRemedial"></div></div>
+      <form id="formNilai" data-tabpane="nil-input" novalidate>
         <div id="tableNilai" data-reveal></div>
         <div class="sticky-actions" id="nilActions" hidden>
           <button type="button" class="btn btn-secondary" data-action="nilai-batal">Batal</button>
@@ -241,8 +256,10 @@
       <div class="tabs-line" role="tablist" aria-label="Bagian pengaturan" data-reveal>
         <button type="button" role="tab" aria-selected="true" data-tab="set" data-pane="global">Global</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="kelas">Per Kelas</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="jadwal">Jadwal</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="agenda">Agenda</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="keamanan">Keamanan</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="pemeliharaan">Data &amp; semester</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="migrasi">Migrasi</button>
       </div>
       <div id="settingsBody" data-reveal></div>
@@ -292,6 +309,7 @@
         <div class="tabs-line in-card" role="tablist" aria-label="Tabel rekap">
           <button type="button" role="tab" aria-selected="false" data-tab="rek" data-pane="hadir">Kehadiran</button>
           <button type="button" role="tab" aria-selected="true" data-tab="rek" data-pane="nilai">Keaktifan dan Nilai</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="rek" data-pane="jurnal">Jurnal</button>
         </div>
         <div id="tableRekap"></div>
       </div>
@@ -304,9 +322,26 @@
     <a href="#/absensi" data-section="absensi"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Absensi</a>
     <a href="#/keaktifan" data-section="keaktifan"><i class="bi bi-star" aria-hidden="true"></i>Keaktifan</a>
     <a href="#/nilai" data-section="nilai"><i class="bi bi-journal-check" aria-hidden="true"></i>Nilai</a>
-    <a href="#/rekap" data-section="rekap"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>Rekap</a>
-    <button type="button" data-action="toggle-sidebar" aria-expanded="false" aria-controls="sidebar"><i class="bi bi-three-dots" aria-hidden="true"></i>Lainnya</button>
+    <button type="button" data-action="more" aria-haspopup="dialog"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>Lainnya</button>
   </nav>
+
+  <!-- Modal: Rapor perkembangan siswa -->
+  <div class="modal fade" id="raporModal" tabindex="-1" aria-labelledby="raporTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="raporTitle">Rapor perkembangan</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body" id="raporBody"></div>
+        <div class="modal-footer">
+          <div class="form-check form-switch me-auto"><input class="form-check-input" type="checkbox" role="switch" id="raporCatatan"><label class="form-check-label" for="raporCatatan">Sertakan catatan guru saat dicetak</label></div>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+          <button type="button" class="btn btn-primary" data-action="rapor-cetak"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Unduh PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Konfirmasi -->
   <div class="modal fade modal-sheet" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-hidden="true">
@@ -361,9 +396,9 @@
 
   <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./vendor/bootstrap.bundle.min.js?v=1.1.0" defer></script>
-  <script src="./vendor/chart.umd.min.js?v=1.1.0" defer></script>
-  <script src="./js/config.js?v=1.1.0" defer></script>
-  <script src="./js/app.js?v=1.1.0" defer></script>
+  <script src="./vendor/bootstrap.bundle.min.js?v=1.3.0" defer></script>
+  <script src="./vendor/chart.umd.min.js?v=1.3.0" defer></script>
+  <script src="./js/config.js?v=1.3.0" defer></script>
+  <script src="./js/app.js?v=1.3.0" defer></script>
 </body>
 </html>

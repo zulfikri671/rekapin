@@ -11,12 +11,13 @@ function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t =
 // ════════════════════════════════════════════════════════
 // BAGIAN 0: TRANSPORT — Jalur B (fetch POST text/plain → GAS /exec)
 // ════════════════════════════════════════════════════════
-const APP_VERSI = '1.1.0';
+const APP_VERSI = '1.3.0';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.GAS_API_URL || /GANTI|XXXX/.test(CFG.GAS_API_URL);
 const USE_HASH = true;
 /** Aksi baca: boleh diulang otomatis, digabung dalam batch, dan di-cache SWR. */
-const BACA = new Set(['getAllConfig', 'getDashboardData', 'getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getPengaturan', 'getRekap']);
+const BACA = new Set(['getAllConfig', 'getDashboardData', 'getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getPengaturan', 'getRekap',
+  'getJurnal', 'getDaftarJurnal', 'getJadwal', 'getRemedial', 'getRaporSiswa', 'getPemeliharaan']);
 const jeda = ms => new Promise(ok => setTimeout(ok, ms));
 
 class ApiError extends Error { constructor(code, message) { super(message || 'Terjadi kesalahan.'); this.code = code || 'SERVER'; } }
@@ -46,6 +47,10 @@ const Sesi = {
 const API = {
   putus: false, lastMs: 0, versiServer: '',
   panggil(action, payload, o = {}) {
+    if (!DEMO && !o.dariOutbox && Outbox.boleh(action)) {
+      if (!navigator.onLine) return Promise.resolve(Outbox.tambah(action, payload));   // tanpa sinyal: simpan di HP dulu
+      Outbox.buang(action, payload);                                                     // perubahan baru menggantikan antrean lama
+    }
     const req = { action, token: Sesi.token, payload: Object.assign({}, payload || {}) };
     if (o.sesudah) req.payload._sesudah = o.sesudah;
     if (!o.diam) Muat.mulai();
@@ -63,7 +68,9 @@ const API = {
       return o.lengkap ? res : res.data;
     }, err => {
       if (!o.diam) Muat.selesai();
-      throw err instanceof ApiError ? err : new ApiError('JARINGAN', (err && err.message) || 'Koneksi gagal.');
+      const e = err instanceof ApiError ? err : new ApiError('JARINGAN', (err && err.message) || 'Koneksi gagal.');
+      if (e.code === 'JARINGAN' && !DEMO && !o.dariOutbox && Outbox.boleh(action)) return Outbox.tambah(action, payload);
+      throw e;
     });
   },
   _kirim(req, o, coba) {
@@ -180,7 +187,7 @@ const segarkanDiam = debounce(() => {
 
 function tandaiOnline(on) {
   const b = document.getElementById('demoBar'); if (!b || DEMO) return;
-  if (!on) { b.hidden = false; b.classList.add('offline-bar'); b.textContent = 'Tidak ada koneksi. Data terakhir tetap bisa dilihat; perubahan belum bisa disimpan.'; }
+  if (!on) { b.hidden = false; b.classList.add('offline-bar'); b.textContent = 'Tidak ada koneksi. Absensi, keaktifan, nilai, dan jurnal tetap bisa diisi: disimpan di HP lalu dikirim otomatis saat online.'; }
   else if (b.classList.contains('offline-bar')) { b.hidden = true; b.classList.remove('offline-bar'); }
 }
 window.addEventListener('online', () => tandaiOnline(true));
@@ -278,8 +285,87 @@ const MOCK = {
   getRekap: () => mockRekap(),
   exportRekap: p => ({ namaBerkas: 'Rekap Kelas 8A Matematika (demo).csv', mimeType: 'text/csv', base64: btoa('No;Nama;Nilai Akhir\n' + mockRekap().siswa.map((x, i) => (i + 1) + ';' + x.nama + ';' + x.nilaiAkhir).join('\n')), jumlahBaris: 12 })
 };
+/* ---- Mode demo v1.3: jadwal, jurnal, remedial, rapor, pemeliharaan ---- */
+mockDb.siswa.forEach((s, i) => { s.aktif = true; s.catatan = i === 7 ? 'Perlu pendampingan membaca soal cerita; duduk di depan.' : ''; });
+mockDb.jadwal = (() => {
+  const d = new Date(), h = d.getDay() === 0 ? 7 : d.getDay(), m = d.getHours() * 60 + d.getMinutes();
+  const j = x => { x = Math.max(0, Math.min(1439, x)); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  const awal = Math.floor((m - 30) / 5) * 5;
+  return [
+    { id: 'w1', hari: h, jamMulai: j(awal), jamSelesai: j(awal + 80), idKelas: 'k8a', idMapel: 'm1', ruang: 'R. 8A' },
+    { id: 'w2', hari: h, jamMulai: j(awal + 100), jamSelesai: j(awal + 180), idKelas: 'k8b', idMapel: 'm1', ruang: 'R. 8B' },
+    { id: 'w3', hari: h === 1 ? 2 : 1, jamMulai: '07:00', jamSelesai: '08:20', idKelas: 'k9a', idMapel: 'm1', ruang: 'R. 9A' },
+    { id: 'w4', hari: h === 3 ? 4 : 3, jamMulai: '10:00', jamSelesai: '11:20', idKelas: 'k8a', idMapel: 'm2', ruang: 'Lab Komputer' }];
+})();
+mockDb.jurnal = { ['k8a|m1|' + isoHari(-1)]: { tanggal: isoHari(-1), materi: 'Bilangan bulat negatif', kegiatan: 'Latihan soal berpasangan', catatan: 'Kelas kondusif', menonjol: ['s2', 's4'] } };
+mockDb.remedial = { 'remedial|s8': { nilai: 72, tanggal: isoHari(-3), catatan: 'Tes ulang tertulis', percobaan: 1 }, 'pengayaan|s4': { nilai: 96, tanggal: isoHari(-2), catatan: 'Soal olimpiade', percobaan: 1 } };
+mockDb.cadangan = [1, 8, 15].map((x, i) => ({ id: 'cad' + i, nama: 'Cadangan REKAPIN ' + isoHari(-x) + ' 21.00 (otomatis)', dibuat: isoHari(-x) + ' 21:00', url: '#' }));
+const mockNamaKelas = id => (mockDb.kelas.find(k => k.id === id) || {}).nama || '';
+const mockNamaMapel = id => (mockDb.mapel.find(m => m.id === id) || {}).nama || '';
+const mockJadwalKeluar = () => mockDb.jadwal.map(b => ({ ...b, namaHari: ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'][b.hari], namaKelas: mockNamaKelas(b.idKelas), namaMapel: mockNamaMapel(b.idMapel) }))
+  .sort((a, b) => a.hari - b.hari || a.jamMulai.localeCompare(b.jamMulai));
+Object.assign(MOCK, {
+  getSiswaKelas: () => mockDb.siswa.map(s => ({ ...s })),
+  setStatusSiswa: p => { const s = mockDb.siswa.find(x => x.id === p.id); if (p.status === 'nonaktif' && !p.alasan) throw apiError('Tulis alasan singkat.', 'VALIDATION'); Object.assign(s, { aktif: p.status === 'aktif', alasanNonaktif: p.alasan || '', tglNonaktif: p.status === 'aktif' ? '' : isoHari(0) }); return { id: p.id, status: p.status }; },
+  saveCatatanSiswa: p => { mockDb.siswa.find(x => x.id === p.id).catatan = p.catatan; return { id: p.id, catatan: p.catatan }; },
+  getJadwal: () => ({ semester: 'Semester Genap 2025/2026', semesterJadwal: 'Semester Genap 2025/2026', perluUnggah: false, baris: mockJadwalKeluar() }),
+  previewJadwal: () => ({ token: 'jdw', jumlahValid: 3, jumlahGagal: 1, rows: [
+    { baris: 2, namaHari: 'Senin', jamMulai: '07:00', jamSelesai: '08:20', kelas: 'Kelas 8A', mapel: 'Matematika', valid: true, pesan: 'Siap' },
+    { baris: 3, namaHari: 'Senin', jamMulai: '08:20', jamSelesai: '09:40', kelas: 'Kelas 7B', mapel: 'Informatika', valid: true, pesan: 'Siap (kelas baru dibuat)' },
+    { baris: 4, namaHari: 'Selasa', jamMulai: '10:00', jamSelesai: '11:20', kelas: 'Kelas 9A', mapel: 'Matematika', valid: true, pesan: 'Siap' },
+    { baris: 5, namaHari: 'Rabu', jamMulai: '10:00', jamSelesai: '09:00', kelas: 'Kelas 8A', mapel: 'Matematika', valid: false, pesan: 'Jam selesai sebelum jam mulai' }] }),
+  simpanJadwal: () => ({ jumlah: 3, kelasBaru: 1, mapelBaru: 0, semester: 'Semester Genap 2025/2026' }),
+  saveJadwalBaris: p => { const row = { id: p.id || 'w' + Date.now(), hari: Number(p.hari), jamMulai: p.jamMulai, jamSelesai: p.jamSelesai, idKelas: p.idKelas, idMapel: p.idMapel, ruang: p.ruang }; const i = mockDb.jadwal.findIndex(x => x.id === row.id); if (i > -1) mockDb.jadwal[i] = row; else mockDb.jadwal.push(row); return { id: row.id }; },
+  deleteJadwalBaris: p => { mockDb.jadwal = mockDb.jadwal.filter(x => x.id !== p.id); return { id: p.id }; },
+  getJurnal: p => { const k = [p.idKelas, p.idMapel].join('|'), j = mockDb.jurnal[k + '|' + p.tanggal] || null;
+    const seb = Object.keys(mockDb.jurnal).filter(x => x.startsWith(k + '|') && x.slice(-10) < p.tanggal).sort().pop();
+    return { jurnal: j, sebelumnya: seb ? { tanggal: mockDb.jurnal[seb].tanggal, materi: mockDb.jurnal[seb].materi } : null }; },
+  getDaftarJurnal: p => ({ jurnal: Object.keys(mockDb.jurnal).filter(x => x.startsWith(p.idKelas + '|' + p.idMapel + '|')).sort().reverse()
+    .map(x => ({ ...mockDb.jurnal[x], namaMenonjol: (mockDb.jurnal[x].menonjol || []).map(id => (mockDb.siswa.find(s => s.id === id) || {}).nama).filter(Boolean) })) }),
+  saveJurnal: p => { if (!p.materi) throw apiError('Isi materi yang diajarkan.', 'VALIDATION'); mockDb.jurnal[[p.idKelas, p.idMapel, p.tanggal].join('|')] = { tanggal: p.tanggal, materi: p.materi, kegiatan: p.kegiatan, catatan: p.catatan, menonjol: p.menonjol }; return { tanggal: p.tanggal }; },
+  deleteJurnal: p => { delete mockDb.jurnal[[p.idKelas, p.idMapel, p.tanggal].join('|')]; return { tanggal: p.tanggal }; },
+  getRemedial: () => {
+    const r = mockRekap();
+    const siswa = r.siswa.map(s => { const rem = mockDb.remedial['remedial|' + s.id] || null, pg = mockDb.remedial['pengayaan|' + s.id] || null;
+      const status = s.nilaiAsli == null ? 'belum' : s.nilaiAsli >= r.kkm ? 'tuntas' : rem && rem.nilai >= r.kkm ? 'tuntas-remedial' : 'perlu';
+      return { id: s.id, nama: s.nama, nilaiAsli: s.nilaiAsli, nilaiAkhir: status === 'tuntas-remedial' ? r.kkm : s.nilaiAkhir, status, remedial: rem, pengayaan: pg }; });
+    const hit = st => siswa.filter(x => x.status === st).length;
+    return { kkm: r.kkm, naikKkm: true, ringkas: { perlu: hit('perlu'), tuntasRemedial: hit('tuntas-remedial'), tuntas: hit('tuntas'), belum: hit('belum') }, siswa };
+  },
+  saveRemedial: p => { const k = p.jenis + '|' + p.idSiswa; if (p.nilai == null) delete mockDb.remedial[k]; else mockDb.remedial[k] = { nilai: p.nilai, tanggal: p.tanggal, catatan: p.catatan, percobaan: (mockDb.remedial[k] ? mockDb.remedial[k].percobaan + 1 : 1) }; return { id: k }; },
+  getRaporSiswa: p => {
+    const r = mockRekap(), i = Math.max(0, r.siswa.findIndex(x => x.id === p.idSiswa)), s = r.siswa[i], sw = mockDb.siswa[i], t = s.H + s.S + s.I + s.A;
+    const labels = r.trenKeaktifan.labels, rata = v => Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10;
+    return { siswa: { id: sw.id, nama: sw.nama, nisn: sw.nisn, kelas: 'Kelas 8A', aktif: sw.aktif !== false, catatan: sw.catatan || '' },
+      mapel: [{ id: 'm1', nama: 'Matematika' }, { id: 'm2', nama: 'Informatika' }], idMapel: p.idMapel || 'm1', namaMapel: mockNamaMapel(p.idMapel || 'm1'),
+      dari: '2026-01-05', sampai: isoHari(0), kkm: r.kkm, sekolah: 'UPT SMP Negeri 4 Gresik', guru: 'Ibu Ratna Sari', semester: 'Semester Genap 2025/2026',
+      kehadiran: { H: s.H, S: s.S, I: s.I, A: s.A, persen: Math.round(s.H / t * 1000) / 10, rataKelas: 93.1, tidakHadir: s.absen },
+      keaktifan: { benar: s.benar, salah: s.salah, totalPoin: s.totalPoin, skor: s.skorKeaktifan, rataKelas: rata(r.siswa.map(x => x.skorKeaktifan)), labels,
+        siswa: labels.map((x, k) => 2 + ((i + k) % 3)), kelas: labels.map((x, k) => 2 + (k % 2) * .5) },
+      nilai: { tugas: mockDb.nilai[i][0], uts: mockDb.nilai[i][1], uas: mockDb.nilai[i][2], asli: s.nilaiAsli, katrol: s.nilaiKatrol, akhir: s.nilaiAkhir, tuntas: s.tuntas, viaRemedial: false, rataKelas: rata(r.siswa.map(x => x.nilaiAkhir)) },
+      remedial: mockDb.remedial['remedial|' + sw.id] || null, pengayaan: mockDb.remedial['pengayaan|' + sw.id] || null,
+      sorotan: Object.values(mockDb.jurnal).filter(j => (j.menonjol || []).includes(sw.id)).map(j => ({ tanggal: j.tanggal, materi: j.materi })) };
+  },
+  getPemeliharaan: () => ({ semester: { nama: 'Semester Genap 2025/2026', mulai: '2026-01-05' }, usulan: { nama: 'Semester Ganjil 2026/2027', mulai: '2026-07-01', tahunAjaranBaru: true },
+    cadanganOtomatis: mockDb.cadOto !== false, pemicuTerpasang: mockDb.cadOto !== false, cadanganTerakhir: mockDb.cadangan[0] ? mockDb.cadangan[0].dibuat : '', cadangan: mockDb.cadangan,
+    arsip: [{ semester: 'Semester Ganjil 2025/2026', dari: '2025-07-14', sampai: '2025-12-20', url: '#', dibuat: '2025-12-22 10:00' }],
+    jumlah: { absensi: 1284, keaktifan: 960, nilai: 142, jurnal: 38, siswaNonaktif: mockDb.siswa.filter(s => s.aktif === false).length } }),
+  buatCadangan: () => { const c = { id: 'cad' + Date.now(), nama: 'Cadangan REKAPIN ' + isoHari(0) + ' (manual)', dibuat: isoHari(0) + ' ' + new Date().toTimeString().slice(0, 5), url: '#' }; mockDb.cadangan.unshift(c); mockDb.cadangan = mockDb.cadangan.slice(0, 8); return c; },
+  aturCadanganOtomatis: p => { mockDb.cadOto = !!p.aktif; return { aktif: !!p.aktif, terpasang: !!p.aktif }; },
+  pulihkanCadangan: p => { if (p.konfirmasi !== 'PULIHKAN') throw apiError('Ketik PULIHKAN untuk melanjutkan.', 'VALIDATION'); return { dipulihkan: 'cadangan', url: '#' }; },
+  tutupSemester: p => { if (String(p.konfirmasi).toLowerCase() !== 'semester genap 2025/2026') throw apiError('Ketik nama semester yang ditutup persis: Semester Genap 2025/2026', 'VALIDATION'); return { arsip: { nama: 'Arsip REKAPIN — Semester Genap 2025/2026', url: '#' }, semesterBaru: p.semesterBaru, mulai: p.mulaiBaru, dihapus: {} }; },
+  segarkanData: () => ({ segar: true }),
+  ujiLayanan: () => ({ semuaOk: true, waktu: isoHari(0), langkah: [['Membuka database', 'Database — REKAPIN'], ['Folder Ekspor dan Impor', 'Ada'], ['Membuat spreadsheet sementara', 'Dibuat'], ['Unduh Excel (.xlsx)', '6 KB'], ['Unduh PDF', '18 KB'], ['Impor Excel (layanan Drive)', 'NISN terbaca: 0012345678']].map(([nama, pesan], i) => ({ nama, ok: true, pesan, ms: 400 + i * 350 })) })
+});
+{
+  const dashLama = MOCK.getDashboardData;
+  MOCK.getDashboardData = () => Object.assign(dashLama(), { jadwal: { perluUnggah: false, semester: 'Semester Genap 2025/2026', hariIni: mockJadwalKeluar().filter(b => b.hari === (new Date().getDay() || 7)) } });
+}
 const MOCK_EMPTY = {
-  getDashboardData: () => ({ stats: { jumlahSiswa: 0, jumlahKelas: 0, kehadiranHariIni: null, rataNilaiAkhir: null }, trenKehadiran: { labels: [], values: [] }, ketuntasan: { tuntas: 0, katrol: 0, belum: 0 }, agenda: [], perhatian: [] }),
+  getJadwal: () => ({ semester: 'Semester Genap 2025/2026', semesterJadwal: '', perluUnggah: true, baris: [] }),
+  getDaftarJurnal: () => ({ jurnal: [] }),
+  getRemedial: () => ({ kkm: 75, naikKkm: true, ringkas: { perlu: 0, tuntasRemedial: 0, tuntas: 0, belum: 0 }, siswa: [] }),
+  getDashboardData: () => ({ stats: { jumlahSiswa: 0, jumlahKelas: 0, kehadiranHariIni: null, rataNilaiAkhir: null }, trenKehadiran: { labels: [], values: [] }, ketuntasan: { tuntas: 0, katrol: 0, belum: 0 }, agenda: [], perhatian: [], jadwal: { perluUnggah: true, semester: 'Semester Genap 2025/2026', hariIni: [] } }),
   getKelasMapel: () => ({ kelas: [], mapel: [] }),
   getSiswaKelas: () => [],
   getAbsensi: () => ({ tersimpan: false, siswa: [] }),
@@ -320,7 +406,7 @@ function demoKirim(req) {
 // ════════════════════════════════════════════════════════
 const PAGE_TITLES = { dashboard: 'Dashboard', kelasMapel: 'Kelas & Mapel', absensi: 'Absensi Harian', keaktifan: 'Keaktifan Harian', nilai: 'Input Nilai', rekap: 'Rekap & Laporan', pengaturan: 'Pengaturan' };
 const SECTION_LOADERS = { dashboard: loadDashboard, kelasMapel: loadKelasMapel, absensi: loadAbsensi, keaktifan: loadKeaktifan, nilai: loadNilai, rekap: loadRekap, pengaturan: loadSettings };
-const BOTTOM_NAV = ['dashboard', 'absensi', 'keaktifan', 'nilai', 'rekap'];
+const BOTTOM_NAV = ['dashboard', 'absensi', 'keaktifan', 'nilai'];
 const state = {
   config: {}, current: 'dashboard',
   km: null, pick: { idKelas: '', idMapel: '' }, kmTab: 'kelas', kelasPage: 1, selectedKelas: null, siswaKelas: [],
@@ -425,29 +511,51 @@ function syncThemeButton(theme) {
 }
 
 // ════════════════════════════════════════════════════════
-// BAGIAN 3: SIDEBAR MOBILE (geser dari kiri)
+// BAGIAN 3: SHELL PULAU — sidebar ringkas (desktop), sheet Lainnya (HP)
 // ════════════════════════════════════════════════════════
+/** Kunci sidebar: tetap terbuka dan mendorong isi. Tanpa kunci: ringkas jadi ikon, melebar saat kursor masuk. */
 function toggleSidebar() {
-  const sb = document.getElementById('sidebar');
-  let overlay = document.querySelector('.sidebar-overlay');
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.className = 'sidebar-overlay';
-    overlay.addEventListener('click', closeSidebar);
-    document.body.appendChild(overlay);
-  }
-  const open = !sb.classList.contains('show');
-  sb.classList.toggle('show', open);
-  overlay.classList.toggle('show', open);
-  document.querySelectorAll('[data-action="toggle-sidebar"]').forEach(b => b.setAttribute('aria-expanded', open));
-  if (open) { const first = sb.querySelector('.nav-link'); if (first) first.focus(); }
+  const pinned = document.documentElement.classList.toggle('sidebar-pinned');
+  try { localStorage.setItem('sidebarPinned', pinned ? '1' : '0'); } catch (e) { }
+  syncSidebarPin();
+  setTimeout(() => { updateIndicators(); Object.values(chartInstances).forEach(c => c.resize()); }, 340);
 }
+function syncSidebarPin() {
+  const on = document.documentElement.classList.contains('sidebar-pinned');
+  document.querySelectorAll('[data-action="toggle-sidebar"]').forEach(b => {
+    b.setAttribute('aria-pressed', String(on));
+    const i = b.querySelector('i'); if (i) i.className = on ? 'bi bi-pin-angle-fill' : 'bi bi-pin-angle';
+    const t = b.querySelector('.hide-mini'); if (t) t.textContent = on ? 'Lepas kunci' : 'Kunci sidebar';
+    if (on) b.removeAttribute('data-tip'); else b.setAttribute('data-tip', 'Kunci sidebar');
+  });
+}
+/** HP memakai navigasi bawah + sheet Lainnya; fungsi dipertahankan untuk kompatibilitas. */
 function closeSidebar() {
-  document.getElementById('sidebar').classList.remove('show');
-  const overlay = document.querySelector('.sidebar-overlay');
-  if (overlay) overlay.classList.remove('show');
-  document.querySelectorAll('[data-action="toggle-sidebar"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  const m = document.getElementById('formModal');
+  if (m && m.classList.contains('show') && m.querySelector('.more-sheet')) bootstrap.Modal.getOrCreateInstance(m).hide();
 }
+/** Sheet "Lainnya": kartu dan ikonnya muncul berurutan. */
+function openMoreSheet() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const bisaPasang = !document.getElementById('btnPasang').hidden;
+  const kartu = [
+    ['a', 'href="#/kelasMapel" data-section="kelasMapel"', 'bi-mortarboard', 'blue', 'Kelas & Mapel', 'Kelas, mapel, siswa'],
+    ['a', 'href="#/rekap" data-section="rekap"', 'bi-file-earmark-bar-graph', 'green', 'Rekap', 'Grafik dan unduhan'],
+    ['a', 'href="#/pengaturan" data-section="pengaturan"', 'bi-sliders', 'purple', 'Pengaturan', 'Bobot dan rumus katrol'],
+    ['a', 'href="#" data-action="goto-agenda"', 'bi-calendar-event', 'yellow', 'Agenda', 'UTS, UAS, tenggat nilai'],
+    ['button', 'type="button" data-action="toggle-theme"', dark ? 'bi-sun' : 'bi-moon-stars', 'blue', dark ? 'Mode terang' : 'Mode gelap', 'Ganti tampilan layar'],
+    ...(bisaPasang ? [['button', 'type="button" data-action="pasang-app"', 'bi-phone', 'green', 'Pasang aplikasi', 'Ikon di layar HP']] : []),
+    ['button', 'type="button" data-action="keluar"', 'bi-box-arrow-left', 'red', 'Keluar', 'Akhiri sesi']
+  ];
+  const sisa = kartu.length % 2;
+  openFormModal({
+    title: 'Lainnya', hideFooter: true,
+    bodyHtml: `<div class="more-sheet quick-grid">${kartu.map(([tag, attr, ic, warna, judul, sub], i) =>
+      `<${tag} ${attr} class="quick${sisa && i === kartu.length - 1 ? ' quick--full' : ''}${warna === 'red' ? ' quick--danger' : ''}" style="--i:${i}" data-bs-dismiss="modal">
+        <span class="q-icon ${warna}" aria-hidden="true"><i class="bi ${ic}"></i></span><b>${escapeHtml(judul)}</b><small>${escapeHtml(sub)}</small></${tag}>`).join('')}</div>`
+  });
+}
+
 
 // ════════════════════════════════════════════════════════
 // BAGIAN 4: UTILITAS UI
@@ -608,8 +716,10 @@ function confirmDialog({ title, message, confirmLabel = 'Hapus', danger = true }
 }
 
 /** Formulir dalam modal. onSubmit(form, saveBtn, modal) boleh async. */
-function openFormModal({ title, bodyHtml, saveLabel = 'Simpan', onSubmit }) {
+function openFormModal({ title, bodyHtml, saveLabel = 'Simpan', onSubmit, hideFooter = false }) {
   const el = document.getElementById('formModal');
+  el.querySelector('.modal-footer').hidden = hideFooter;
+  el.classList.toggle('is-menu', hideFooter);
   const form = document.getElementById('formModalForm');
   document.getElementById('formModalTitle').textContent = title;
   document.getElementById('formModalBody').innerHTML = bodyHtml;
@@ -689,6 +799,7 @@ function fillFilters(prefix) {
   kSel.disabled = mSel.disabled = !kelas.length;
 }
 function readPick(prefix) {
+  state.pickManual = isoToday() + '|' + jamSekarang();
   const kSel = el(prefix + 'Kelas'), mSel = el(prefix + 'Mapel');
   if (kSel.value !== state.pick.idKelas) {
     const k = state.km.kelas.find(x => x.id === kSel.value);
@@ -705,7 +816,7 @@ function showNoKelas(containerId) {
 function loadWithPick(prefix, containerId, variant, run) {
   const box = el(containerId);
   if (!box.dataset.loaded) showLoading(containerId, variant, 6);
-  return ensurePilihan().then(() => {
+  return ensurePilihan().then(() => pilihDariJadwal(prefix)).then(() => {
     fillFilters(prefix);
     if (!state.km.kelas.length) { box.dataset.loaded = '1'; return showNoKelas(containerId); }
     return run();
@@ -717,7 +828,8 @@ function setSaveChip(id, kind, retry) {
   const box = el(id);
   const map = {
     ok: ['ok', 'bi-check-circle', 'Tersimpan'], busy: ['busy', 'bi-arrow-repeat', 'Menyimpan…'],
-    fail: ['fail', 'bi-exclamation-circle', 'Gagal menyimpan.'], dirty: ['dirty', 'bi-pencil', 'Belum disimpan'], none: null
+    fail: ['fail', 'bi-exclamation-circle', 'Gagal menyimpan.'], dirty: ['dirty', 'bi-pencil', 'Belum disimpan'],
+    antre: ['antre', 'bi-cloud-arrow-up', 'Disimpan di HP, dikirim saat online'], none: null
   };
   const m = map[kind];
   if (!m) { box.innerHTML = ''; return; }
@@ -755,13 +867,20 @@ function renderDashboard(data) {
   statsEl.dataset.loaded = '1'; statsEl.removeAttribute('aria-busy');
   renderGreeting();
   const st = (data && data.stats) || {};
+  const bento = statsEl.closest('.bento'), kartuData = ['dashTrend', 'dashTuntas', 'dashPerhatian'].map(id => el(id).closest('.tile'));
+  bento.classList.toggle('dash-baru', !st.jumlahKelas);
+  kartuData.forEach(t => { t.hidden = !st.jumlahKelas; });
+  statsEl.hidden = !st.jumlahKelas;
   if (!st.jumlahKelas) {
-    clearEls('dashTrend', 'dashTuntas', 'dashAgenda', 'dashPerhatian');
+    clearEls('dashTrend', 'dashTuntas', 'dashPerhatian', 'dashStats');
     el('dashHeroBody').innerHTML = `<h2 class="hero-title">Mulai dengan menambahkan kelas</h2>
       <p class="mb-0 mt-1 small" style="opacity:.9">Setelah kelas dan siswa ada, absensi, keaktifan, dan nilai bisa diisi dari sini.</p>
-      <div class="hero-actions"><a class="btn btn-white" href="#/kelasMapel" data-section="kelasMapel"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</a></div>`;
-    showNoKelas('dashStats');
+      <div class="hero-actions"><a class="btn btn-white" href="#/kelasMapel" data-section="kelasMapel"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</a></div>
+      <div class="hero-foot"><div class="hero-metrics">
+        <div><b>1</b><span>Tambah kelas</span></div><div><b>2</b><span>Impor siswa</span></div><div><b>3</b><span>Isi absensi</span></div>
+      </div></div>`;
     state.agenda = (data && data.agenda) || []; renderNotif();
+    renderAgendaDash();
     return;
   }
   const ph = data.perhatian || [];
@@ -779,6 +898,7 @@ function renderDashboard(data) {
       <a class="btn ${hadir == null ? 'btn-glass' : 'btn-white'}" href="#/keaktifan" data-section="keaktifan"><i class="bi bi-star" aria-hidden="true"></i> Catat keaktifan</a>
       <a class="btn btn-glass" href="#/nilai" data-section="nilai"><i class="bi bi-journal-check" aria-hidden="true"></i> Input nilai</a>
     </div>
+    ${heroJadwalHtml(data.jadwal)}
     <div class="hero-foot"><div class="hero-metrics">
       <div><b data-count="${st.jumlahSiswa || 0}">${formatAngka(st.jumlahSiswa)}</b><span>Siswa</span></div>
       <div><b data-count="${st.jumlahKelas || 0}">${formatAngka(st.jumlahKelas)}</b><span>Kelas</span></div>
@@ -845,6 +965,12 @@ function renderDashboard(data) {
   // Agenda (linimasa: titik pertama bercahaya)
   state.agenda = data.agenda || [];
   renderNotif();
+  renderAgendaDash();
+
+  // Perhatian
+  renderPerhatianDash(ph);
+}
+function renderAgendaDash() {
   const ag = el('dashAgenda'); ag.removeAttribute('aria-busy');
   const upcoming = state.agenda.filter(a => a.tanggal >= isoToday()).sort((a, b) => a.tanggal.localeCompare(b.tanggal)).slice(0, 4);
   if (upcoming.length) {
@@ -852,8 +978,8 @@ function renderDashboard(data) {
       <li class="${i === 0 ? 'now' : ''}"><div class="time">${a.tanggal === isoToday() ? 'Hari ini' : formatTglPanjang(a.tanggal)}</div>
         <div class="what">${escapeHtml(a.judul)}</div>${a.keterangan ? `<div class="desc">${escapeHtml(a.keterangan)}</div>` : ''}</li>`).join('')}</ul>`;
   } else showState('dashAgenda', 'empty', { icon: 'bi-calendar', title: 'Belum ada agenda', text: 'Catat jadwal UTS, UAS, atau batas input nilai agar tidak terlewat.', actionLabel: 'Tambah agenda', onAction: () => openAgendaFromAnywhere() });
-
-  // Perhatian
+}
+function renderPerhatianDash(ph) {
   const pBox = el('dashPerhatian'); pBox.removeAttribute('aria-busy');
   const cnt = el('dashPerhatianCount'); cnt.textContent = ph.length ? ph.length + ' siswa' : ''; cnt.hidden = !ph.length;
   if (ph.length) {
@@ -971,19 +1097,24 @@ function renderKelasDetail(k, rows) {
   state.siswaKelas = rows || [];
   const box = el('kelasDetail'); box.removeAttribute('aria-busy');
   const head = `<div class="panel-head mb-0"><div><h2 class="section-title">${escapeHtml(k.nama)}</h2>
-      <p class="panel-sub">${escapeHtml(k.namaMapel || '')} • ${formatAngka(state.siswaKelas.length)} siswa</p></div>
+      <p class="panel-sub">${escapeHtml(k.namaMapel || '')} • ${formatAngka(state.siswaKelas.filter(s => s.aktif !== false).length)} siswa aktif${state.siswaKelas.some(s => s.aktif === false) ? ' · ' + state.siswaKelas.filter(s => s.aktif === false).length + ' nonaktif' : ''}</p></div>
       <button type="button" class="btn btn-secondary btn-sm" data-action="add-siswa"><i class="bi bi-person-plus" aria-hidden="true"></i> Tambah siswa</button></div>`;
   const importBtn = `<button type="button" class="btn btn-primary w-100" data-action="impor-siswa"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Impor siswa dari Excel</button>`;
   if (!state.siswaKelas.length) {
     box.innerHTML = head + `<div id="kelasDetailEmpty" class="my-3"></div>` + importBtn;
     return showState('kelasDetailEmpty', 'empty', { icon: 'bi-people', title: 'Belum ada siswa', text: 'Impor daftar siswa dari Excel atau tambahkan satu per satu.' });
   }
-  box.innerHTML = head + `<div class="mini-table"><div class="mini-scroll"><table class="table mb-0">
+  const urut = [...state.siswaKelas].sort((a, b) => (a.aktif === false) - (b.aktif === false));
+  box.innerHTML = head + `<div class="mini-table"><div class="mini-scroll"><table class="table mb-0 tbl-siswa">
     <thead><tr><th class="th-upper">No</th><th class="th-upper">Nama</th><th aria-label="Aksi"></th></tr></thead>
-    <tbody>${state.siswaKelas.map((s, i) => `<tr><td class="no-col">${String(i + 1).padStart(2, '0')}</td>
-      <td><span class="cell-main fw-normal">${escapeHtml(s.nama)}</span>${s.nisn ? `<span class="cell-sub">NISN ${escapeHtml(s.nisn)}</span>` : ''}</td>
+    <tbody>${urut.map((s, i) => `<tr class="${s.aktif === false ? 'is-nonaktif' : ''}"><td class="no-col">${String(i + 1).padStart(2, '0')}</td>
+      <td><span class="cell-main fw-normal">${escapeHtml(s.nama)}</span>${s.nisn ? `<span class="cell-sub">NISN ${escapeHtml(s.nisn)}</span>` : ''}
+        ${s.aktif === false ? `<span class="cell-sub"><span class="badge-st neutral">Nonaktif</span> ${escapeHtml(s.alasanNonaktif || '')}${s.tglNonaktif ? ' · ' + formatTglPendek(s.tglNonaktif) : ''}</span>` : ''}
+        ${s.catatan ? `<span class="cell-sub note-line"><i class="bi bi-sticky" aria-hidden="true"></i> ${escapeHtml(s.catatan)}</span>` : ''}</td>
       <td class="text-end"><div class="row-actions">
+        <button type="button" class="btn-icon${s.catatan ? ' has-note' : ''}" data-action="catatan-siswa" data-id="${escapeHtml(s.id)}" aria-label="Catatan khusus ${escapeHtml(s.nama)}"><i class="bi bi-sticky" aria-hidden="true"></i></button>
         <button type="button" class="btn-icon" data-action="edit-siswa" data-id="${escapeHtml(s.id)}" aria-label="Ubah ${escapeHtml(s.nama)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+        <button type="button" class="btn-icon" data-action="status-siswa" data-id="${escapeHtml(s.id)}" aria-label="${s.aktif === false ? 'Aktifkan lagi' : 'Nonaktifkan'} ${escapeHtml(s.nama)}"><i class="bi ${s.aktif === false ? 'bi-person-check' : 'bi-person-dash'}" aria-hidden="true"></i></button>
         <button type="button" class="btn-icon danger" data-action="delete-siswa" data-id="${escapeHtml(s.id)}" aria-label="Hapus ${escapeHtml(s.nama)}"><i class="bi bi-trash" aria-hidden="true"></i></button></div></td></tr>`).join('')}
     </tbody></table></div></div>` + importBtn;
 }
@@ -1080,7 +1211,7 @@ async function deleteMapel(m) {
   catch (e) { handleWriteError(e); }
 }
 async function deleteSiswa(s) {
-  const ok = await confirmDialog({ title: `Hapus ${s.nama}?`, message: 'Riwayat absensi, keaktifan, dan nilai siswa ini ikut terhapus dan tidak bisa dikembalikan.', confirmLabel: 'Hapus siswa' });
+  const ok = await confirmDialog({ title: `Hapus ${s.nama} permanen?`, message: 'Riwayat absensi, keaktifan, dan nilai siswa ini ikut terhapus dan tidak bisa dikembalikan. Untuk siswa pindah atau keluar, pakai tombol Nonaktifkan agar riwayatnya tetap ada di rekap.', confirmLabel: 'Hapus permanen' });
   if (!ok) return;
   try { await callApi('deleteSiswa', { id: s.id }, { sesudah: [['getKelasMapel', {}], ['getSiswaKelas', { idKelas: state.selectedKelas }]] }); showToast('Siswa dihapus', s.nama, 'success'); loadKelasMapel(); }
   catch (e) { handleWriteError(e); }
@@ -1156,8 +1287,8 @@ function loadAbsensi() {
     clearBulk(); setSaveChip('absSave', 'none');
     if (el('tableAbsensi').dataset.loaded) showLoading('tableAbsensi', 'table', 6);
     el('absSummary').innerHTML = '';
-    return callApi('getAbsensi', absKey()).then(renderAbsensi);
-  }).then(() => { if (el('tableAbsensi').querySelector('.state-box')) el('absSummary').innerHTML = ''; });
+    return callApi('getAbsensi', absKey()).then(renderAbsensi).then(() => { tandaiCatatan('tableAbsensi'); loadJurnal(); });
+  }).then(() => { if (el('tableAbsensi').querySelector('.state-box')) { el('absSummary').innerHTML = ''; el('jurnalBox').innerHTML = ''; } });
 }
 const absKey = () => ({ idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, tanggal: el('absTanggal').value || isoToday() });
 
@@ -1216,7 +1347,7 @@ function saveAbsensiNow() {
   setSaveChip('absSave', 'busy');
   const kunci = state.absensi.kunci || absKey(), daftar = state.absensi.siswa.map(s => ({ id: s.id, nama: s.nama, status: s.status }));
   const payload = { ...kunci, items: daftar.map(s => ({ idSiswa: s.id, status: s.status })) };
-  return callApi('saveAbsensi', payload).then(() => { state.absensi.saved = true; state.absensi.menyimpan = false; setSaveChip('absSave', 'ok'); Data.isi('getAbsensi', kunci, { tersimpan: true, siswa: daftar }); })
+  return callApi('saveAbsensi', payload).then(r => { state.absensi.saved = true; state.absensi.menyimpan = false; setSaveChip('absSave', r && r.__antre ? 'antre' : 'ok'); Data.isi('getAbsensi', kunci, { tersimpan: true, siswa: daftar }); })
     .catch(e => { state.absensi.menyimpan = false; setSaveChip('absSave', 'fail', saveAbsensiNow); if (e.code === 'FORBIDDEN') showToast('Tidak punya akses', e.message, 'warning'); });
 }
 function updateBulk() {
@@ -1237,7 +1368,7 @@ function loadKeaktifan() {
   loadWithPick('akt', 'tableKeaktifan', 'table', () => {
     setSaveChip('aktSave', 'none');
     if (el('tableKeaktifan').dataset.loaded) showLoading('tableKeaktifan', 'table', 6);
-    return callApi('getKeaktifan', aktKey()).then(renderKeaktifan);
+    return callApi('getKeaktifan', aktKey()).then(renderKeaktifan).then(() => tandaiCatatan('tableKeaktifan'));
   });
 }
 const aktKey = () => ({ idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, tanggal: el('aktTanggal').value || isoToday() });
@@ -1279,7 +1410,7 @@ function setAktif(id, jenis) {
   state.keaktifan.menyimpan = (state.keaktifan.menyimpan || 0) + 1;
   setSaveChip('aktSave', 'busy');
   callApi('saveKeaktifan', { ...aktKey(), idSiswa: id, jenis: next })
-    .then(r => { state.keaktifan.menyimpan--; if (r && r.totalPoin != null) { s.totalPoin = r.totalPoin; paintAktifRow(s); } if (!state.keaktifan.menyimpan) setSaveChip('aktSave', 'ok'); simpanCache(); })
+    .then(r => { state.keaktifan.menyimpan--; if (r && r.totalPoin != null) { s.totalPoin = r.totalPoin; paintAktifRow(s); } if (!state.keaktifan.menyimpan) setSaveChip('aktSave', r && r.__antre ? 'antre' : 'ok'); simpanCache(); })
     .catch(e => {
       state.keaktifan.menyimpan--;
       s.jenis = prev.jenis; s.totalPoin = prev.total; paintAktifRow(s); simpanCache();
@@ -1303,7 +1434,7 @@ async function loadNilai(opts = {}) {
   loadWithPick('nil', 'tableNilai', 'table', () => {
     setSaveChip('nilSave', 'none'); el('nilActions').hidden = true;
     if (el('tableNilai').dataset.loaded) showLoading('tableNilai', 'table', 6);
-    return callApi('getNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }).then(renderNilai);
+    return callApi('getNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }).then(renderNilai).then(() => { tandaiCatatan('tableNilai'); if (state.nilTab === 'remedial') loadRemedial(); });
   });
 }
 
@@ -1342,10 +1473,11 @@ async function submitNilai() {
   setBusy(btn, true); setSaveChip('nilSave', 'busy');
   const items = state.nilai.siswa.map(s => ({ idSiswa: s.id, tugas: s.tugas, uts: s.uts, uas: s.uas }));
   try {
-    await callApi('saveNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, items });
+    const r = await callApi('saveNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, items });
     state.nilai.original = JSON.stringify(state.nilai.siswa); state.nilai.dirty = false;
     Data.isi('getNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }, { siswa: JSON.parse(state.nilai.original) });
-    setSaveChip('nilSave', 'ok'); showToast('Nilai disimpan', `${items.length} siswa · nilai akhir dihitung ulang`, 'success');
+    if (r && r.__antre) setSaveChip('nilSave', 'antre');
+    else { setSaveChip('nilSave', 'ok'); showToast('Nilai disimpan', `${items.length} siswa · nilai akhir dihitung ulang`, 'success'); }
   } catch (e) {
     setSaveChip('nilSave', 'fail', submitNilai);   // isian tidak dikosongkan
     handleWriteError(e);
@@ -1374,7 +1506,10 @@ function renderSettings(data) {
         ${txt('gSekolah', 'Nama sekolah', g.namaSekolah)}${txt('gSemNama', 'Nama semester', g.semesterNama, 'Semester Genap 2025/2026')}
         <div class="col-md-4"><label class="form-label" for="gSemMulai">Semester mulai</label><input class="form-control" type="date" id="gSemMulai" value="${escapeHtml(g.semesterMulai || '')}" data-help="gSemHelp"><div class="form-text" id="gSemHelp">Rekap "Semester ini" dan nilai akhir dihitung sejak tanggal ini.</div></div></div></div>
     <div class="set-section"><h3>Penilaian</h3><p class="panel-sub">Atur standar ketuntasan minimal dan rentang nilai katrol.</p>
-      <div class="row g-3">${num('gKkm', 'KKM', g.kkm)}${num('gBawah', 'Batas bawah', g.batasBawah)}${num('gAtas', 'Batas atas', g.batasAtas)}</div></div>
+      <div class="row g-3">${num('gKkm', 'KKM', g.kkm)}${num('gBawah', 'Batas bawah', g.batasBawah)}${num('gAtas', 'Batas atas', g.batasAtas)}</div>
+      <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" role="switch" id="gRemedial" ${g.remedialNaikKkm !== false ? 'checked' : ''}>
+        <label class="form-check-label" for="gRemedial">Remedial tuntas menaikkan nilai akhir ke KKM</label>
+        <div class="form-text">Bila nilai remedial ≥ KKM, nilai akhir siswa menjadi tepat KKM dan berstatus tuntas.</div></div></div>
     <div class="set-section"><h3>Poin Keaktifan</h3><p class="panel-sub">Poin yang diberikan saat mencatat partisipasi siswa di kelas.</p>
       <div class="row g-3">${num('gBenar', 'Poin benar', g.poinBenar)}${num('gSalah', 'Poin salah', g.poinSalah)}</div></div>
     <div class="set-section"><h3>Bobot Penilaian</h3><p class="panel-sub">Persentase kontribusi tiap komponen terhadap nilai asli.</p>
@@ -1387,7 +1522,9 @@ function renderSettings(data) {
       <div class="form-text" id="gRumusHelp">Variabel: <code>nilai_asli</code>, <code>kkm</code>, <code>batas_bawah</code>, <code>batas_atas</code>. Hanya dipakai untuk siswa dengan nilai asli di bawah KKM. Hasil dibulatkan dan tidak boleh mencapai KKM.</div></div>
   </div></div>
   <div data-tabpane="set-kelas" hidden>${(data.perKelas || []).length ? data.perKelas.map(pk => classSetHtml(pk, g)).join('') : '<div id="setKelasEmpty"></div>'}</div>
+  <div data-tabpane="set-jadwal" hidden><div id="jadwalBody"></div></div>
   <div data-tabpane="set-agenda" hidden><div id="agendaList"></div></div>
+  <div data-tabpane="set-pemeliharaan" hidden><div id="pemeliharaanBody"></div></div>
   <div data-tabpane="set-keamanan" hidden><div id="keamananBody"></div></div>
   <div data-tabpane="set-migrasi" hidden><div id="migrasiBody"></div></div>
   <div class="sticky-actions" id="setActions">
@@ -1457,7 +1594,7 @@ function collectSettings() {
   const global = { kkm: n('gKkm'), batasBawah: n('gBawah'), batasAtas: n('gAtas'), poinBenar: n('gBenar'), poinSalah: n('gSalah'),
     bobot: { tugas: n('bTugas'), uts: n('bUts'), uas: n('bUas'), keaktifan: n('bAktif'), absensi: n('bAbsen') }, rumusKatrol: el('gRumus').value.trim(),
     namaGuru: el('gNamaGuru').value.trim(), sapaan: el('gSapaan').value.trim(), peran: el('gPeran').value.trim(), namaSekolah: el('gSekolah').value.trim(),
-    semesterNama: el('gSemNama').value.trim(), semesterMulai: el('gSemMulai').value };
+    semesterNama: el('gSemNama').value.trim(), semesterMulai: el('gSemMulai').value, remedialNaikKkm: el('gRemedial').checked };
   const perKelas = [...document.querySelectorAll('.class-set')].map(c => {
     const id = c.dataset.kelas, nilai = {};
     c.querySelectorAll('[data-pk]').forEach(i => { if (i.value.trim() !== '') nilai[i.dataset.key] = Number(i.value); });
@@ -1558,6 +1695,7 @@ function rekapRows() {
   return (state.rekap.data ? state.rekap.data.siswa : []).filter(s => !q || s.nama.toLowerCase().includes(q));
 }
 function renderRekapTable() {
+  if (state.rekap.tab === 'jurnal') return loadRekapJurnal();
   const box = el('tableRekap'); box.removeAttribute('aria-busy');
   if (!state.rekap.data) return;
   const rows = rekapRows(), kkm = state.rekap.data.kkm;
@@ -1578,11 +1716,12 @@ function renderRekapTable() {
     const dash = v => v == null ? '<span class="text-muted">–</span>' : formatDesimal(v);
     box.innerHTML = `<div class="table-card"><div class="table-responsive"><table class="table table-hover">
       <thead><tr><th class="no-col">No</th><th>Nama Siswa</th><th class="num">Benar</th><th class="num">Salah</th><th class="num">Total Poin</th><th class="num">Skor Keaktifan</th><th class="num">Nilai Asli</th><th class="num">Nilai Katrol</th><th class="text-center">Nilai Akhir</th></tr></thead>
-      <tbody>${rows.map((s, i) => `<tr><td class="no-col">${i + 1}</td><td class="cell-title" data-label="Nama"><span class="cell-main">${escapeHtml(s.nama)}</span></td>
+      <tbody>${rows.map((s, i) => `<tr${s.nonaktif ? ' class="is-nonaktif"' : ''}><td class="no-col">${i + 1}</td><td class="cell-title" data-label="Nama"><span class="cell-main">${escapeHtml(s.nama)}${s.nonaktif ? ' <span class="badge-st neutral">Nonaktif</span>' : ''}</span>
+          <button type="button" class="btn btn-secondary btn-sm btn-rapor" data-action="rapor" data-id="${escapeHtml(s.id)}" aria-label="Rapor perkembangan ${escapeHtml(s.nama)}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Rapor</button></td>
         <td class="num" data-label="Benar">${formatAngka(s.benar)}</td><td class="num" data-label="Salah">${formatAngka(s.salah)}</td>
         <td class="num" data-label="Total poin">${formatAngka(s.totalPoin)}</td><td class="num" data-label="Skor keaktifan">${dash(s.skorKeaktifan)}</td>
         <td class="num" data-label="Nilai asli">${dash(s.nilaiAsli)}</td><td class="num" data-label="Nilai katrol">${dash(s.nilaiKatrol)}</td>
-        <td class="text-center" data-label="Nilai akhir">${s.nilaiAkhir == null ? '<span class="badge-st neutral">Belum dinilai</span>' : `<span class="grade-pill ${s.tuntas ? 'tuntas' : 'katrol'}" title="${s.tuntas ? 'Tuntas' : 'Hasil katrol'}"><i class="bi ${s.tuntas ? 'bi-check-lg' : 'bi-arrow-up-short'}" aria-hidden="true"></i>${formatDesimal(s.nilaiAkhir)}<span class="visually-hidden">, ${s.tuntas ? 'tuntas' : 'hasil katrol'}</span></span>`}</td></tr>`).join('')}
+        <td class="text-center" data-label="Nilai akhir">${s.nilaiAkhir == null ? '<span class="badge-st neutral">Belum dinilai</span>' : `<span class="grade-pill ${s.tuntas ? 'tuntas' : 'katrol'}" title="${s.viaRemedial ? 'Tuntas lewat remedial' : s.tuntas ? 'Tuntas' : 'Hasil katrol'}"><i class="bi ${s.tuntas ? 'bi-check-lg' : 'bi-arrow-up-short'}" aria-hidden="true"></i>${formatDesimal(s.nilaiAkhir)}<span class="visually-hidden">, ${s.tuntas ? 'tuntas' : 'hasil katrol'}</span></span>`}</td></tr>`).join('')}
       </tbody></table></div></div>
       <div class="grade-legend"><span><span class="grade-pill tuntas"><i class="bi bi-check-lg" aria-hidden="true"></i>Tuntas</span> nilai asli ≥ KKM ${kkm}</span><span><span class="grade-pill katrol"><i class="bi bi-arrow-up-short" aria-hidden="true"></i>Katrol</span> nilai asli di bawah KKM, dinaikkan sesuai rumus</span></div>`;
   }
@@ -1616,7 +1755,10 @@ function setTab(group, pane) {
   document.querySelectorAll(`[data-tabpane^="${group}-"]`).forEach(p => { p.hidden = p.dataset.tabpane !== group + '-' + pane; });
   if (group === 'km') { state.kmTab = pane; renderKmActions(); }
   if (group === 'set') { state.setTab = pane; const a = el('setActions'); if (a) a.hidden = !['global', 'kelas'].includes(pane); }
-  if (group === 'rek') { state.rekap.tab = pane; if (state.rekap.data) renderRekapTable(); }
+  if (group === 'rek') { state.rekap.tab = pane; if (pane === 'jurnal') loadRekapJurnal(); else if (state.rekap.data) renderRekapTable(); }
+  if (group === 'nil') { state.nilTab = pane; if (pane === 'remedial' && state.km && state.km.kelas.length) loadRemedial(); }
+  if (group === 'set' && pane === 'jadwal') loadJadwalSet();
+  if (group === 'set' && pane === 'pemeliharaan') loadPemeliharaan();
 }
 
 // ════════════════════════════════════════════════════════
@@ -1625,6 +1767,7 @@ function setTab(group, pane) {
 const findBy = (list, id) => (list || []).find(r => String(r.id) === String(id));
 const ACTIONS = {
   'toggle-sidebar': toggleSidebar,
+  'more': () => openMoreSheet(),
   'toggle-theme': toggleDarkMode,
   'keluar': () => keluar(false),
   'keluar-semua': () => keluar(true),
@@ -1753,7 +1896,8 @@ function halamanDariHash() { const h = location.hash.replace(/^#\/?/, '').split(
 function masukAplikasi(awal) {
   el('loginScreen').hidden = true;
   navigateTo(awal || 'dashboard', { initial: true, force: true });
-  Data.prefetch([['getKelasMapel', {}], ['getPengaturan', {}]]);     // menu yang hampir pasti dibuka
+  Data.prefetch([['getKelasMapel', {}], ['getPengaturan', {}], ['getJadwal', {}]]);     // menu yang hampir pasti dibuka
+  Outbox.tampil(); Outbox.kirim();                                                        // kirim perubahan yang tersimpan di HP
 }
 function tampilkanLogin(pesan) {
   const s = el('loginScreen'); s.hidden = false;
@@ -2020,20 +2164,20 @@ function indikator(wadah, kelas) {
 function letakkan(ind, wadah, gaya) {
   if (!ind.dataset.ok) { ind.style.transition = 'none'; Object.assign(ind.style, gaya); void ind.offsetWidth; ind.style.transition = ''; ind.dataset.ok = '1'; }
   else Object.assign(ind.style, gaya);
-  wadah.classList.add('has-ind');
+  if (!wadah.classList.contains('has-ind')) wadah.classList.add('has-ind');   // hindari mutasi berulang (observer)
 }
 function updateIndicators() {
   const sb = document.querySelector('.sidebar-nav');
   if (sb) {
     const a = sb.querySelector('.nav-link.active'), ind = indikator(sb, 'nav-indicator');
     if (a && a.parentElement.offsetParent) letakkan(ind, sb, { transform: `translateY(${a.parentElement.offsetTop}px)` });
-    else sb.classList.remove('has-ind');
+    else if (sb.classList.contains('has-ind')) sb.classList.remove('has-ind');
   }
   const bn = document.querySelector('.bottom-nav');
   if (bn) {
     const a = bn.querySelector('a.active, button.active'), ind = indikator(bn, 'nav-indicator');
-    if (a && getComputedStyle(bn).display !== 'none') letakkan(ind, bn, { width: a.offsetWidth + 'px', transform: `translateX(${a.offsetLeft}px)` });
-    else bn.classList.remove('has-ind');
+    if (a && getComputedStyle(bn).display !== 'none') letakkan(ind, bn, { width: a.offsetWidth - 8 + 'px', transform: `translateX(${a.offsetLeft + 4}px)` });
+    else if (bn.classList.contains('has-ind')) bn.classList.remove('has-ind');
   }
   document.querySelectorAll('.tabs-line').forEach(t => {
     const b = t.querySelector('button[aria-selected="true"]'), ind = indikator(t, 'tab-ind');
@@ -2071,11 +2215,20 @@ function initSpotlight() {
 /** Topbar kaca mendapat bayangan saat halaman digulir. */
 function initScrollShadow() {
   const tb = document.querySelector('.topbar'); if (!tb) return;
-  const cek = () => tb.classList.toggle('is-scrolled', scrollY > 4);
+  const hp = window.matchMedia('(max-width: 991.98px)');
+  let last = 0;
+  const cek = () => {
+    const y = Math.max(0, scrollY);
+    tb.classList.toggle('is-scrolled', y > 4);
+    if (!hp.matches || y <= 96 || document.body.classList.contains('modal-open')) tb.classList.remove('is-hidden');
+    else if (y > last + 6) tb.classList.add('is-hidden');
+    else if (y < last - 6) tb.classList.remove('is-hidden');
+    if (Math.abs(y - last) > 6) last = y;
+  };
   addEventListener('scroll', cek, { passive: true }); cek();
 }
 function initGerak() {
-  initRipple(); initSpotlight(); initScrollShadow();
+  initRipple(); initSpotlight(); initScrollShadow(); syncSidebarPin();
   const mo = new MutationObserver(aturIndikator);
   document.querySelectorAll('.sidebar-nav, .bottom-nav, .tabs-line').forEach(w => mo.observe(w, { attributes: true, subtree: true, attributeFilter: ['class', 'aria-selected', 'hidden'] }));
   addEventListener('resize', debounce(updateIndicators, 120));
@@ -2083,3 +2236,618 @@ function initGerak() {
   updateIndicators();
 }
 document.addEventListener('DOMContentLoaded', initGerak);
+
+// ════════════════════════════════════════════════════════
+// BAGIAN 10: FITUR v1.3 — antrean offline, jadwal, jurnal, pemanggil acak,
+// remedial & pengayaan, rapor siswa, catatan & status siswa, data & semester
+// ════════════════════════════════════════════════════════
+const jamSekarang = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const menitDari = j => { const [h, m] = String(j || '0:0').split(':').map(Number); return h * 60 + m; };
+const hariIniAngka = () => { const d = new Date().getDay(); return d === 0 ? 7 : d; };
+const jamTampil = j => String(j || '').replace(':', '.');
+const NAMA_HARI_JADWAL = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+function unduhTeks(teks, nama, mime) { unduhBase64(btoa(unescape(encodeURIComponent(teks))), nama, mime || 'text/csv'); }
+
+/* ---------- 2) Antrean offline: perubahan disimpan di HP lalu dikirim saat online ---------- */
+const Outbox = {
+  KUNCI: 'rekapin_outbox',
+  // kunci unik per data: perubahan baru untuk data yang sama menggantikan yang lama (tidak ada dobel)
+  AKSI: {
+    saveAbsensi: p => [p.idKelas, p.idMapel, p.tanggal], saveKeaktifan: p => [p.idKelas, p.idMapel, p.tanggal, p.idSiswa],
+    saveNilai: p => [p.idKelas, p.idMapel], saveJurnal: p => [p.idKelas, p.idMapel, p.tanggal],
+    saveCatatanSiswa: p => [p.id], saveRemedial: p => [p.jenis, p.idSiswa, p.idKelas, p.idMapel]
+  },
+  boleh(a) { return !!this.AKSI[a]; },
+  baca() { try { return JSON.parse(localStorage.getItem(this.KUNCI) || '[]'); } catch (e) { return []; } },
+  tulis(q) { try { localStorage.setItem(this.KUNCI, JSON.stringify(q)); } catch (e) { } this.tampil(); },
+  kunci(a, p) { return a + '|' + this.AKSI[a](p || {}).join('|'); },
+  tambah(a, p) {
+    const k = this.kunci(a, p), q = this.baca().filter(x => x.k !== k);
+    q.push({ k, a, p: Object.assign({}, p), t: Date.now() }); this.tulis(q);
+    if (!this._diberi) { this._diberi = true; showToast('Tersimpan di HP', 'Tidak ada sinyal. Perubahan dikirim otomatis saat online.', 'warning'); }
+    this.jadwalkan();
+    return { __antre: true };
+  },
+  buang(a, p) { const k = this.kunci(a, p), q = this.baca(); if (q.some(x => x.k === k)) this.tulis(q.filter(x => x.k !== k)); },
+  tampil() {
+    const n = this.baca().length, b = el('outboxBtn'); if (!b) return;
+    b.hidden = !n; el('outboxN').textContent = n;
+    b.setAttribute('aria-label', n + ' perubahan menunggu dikirim. Ketuk untuk kirim sekarang.');
+  },
+  jadwalkan() { clearTimeout(this._t); this._t = setTimeout(() => this.kirim(), 15000); },
+  async kirim(manual) {
+    if (this._jalan || DEMO) return;
+    const q = this.baca(); if (!q.length) return;
+    if (!navigator.onLine || !Sesi.token) { if (manual) showToast('Masih tanpa sinyal', 'Perubahan tetap aman di HP dan dikirim saat online.', 'warning'); this.jadwalkan(); return; }
+    this._jalan = true;
+    let terkirim = 0; const ditolak = [];
+    const hapus = x => this.tulis(this.baca().filter(y => !(y.k === x.k && y.t === x.t)));
+    try {
+      for (const x of q) {
+        try { await API.panggil(x.a, x.p, { diam: true, dariOutbox: true }); terkirim++; hapus(x); }
+        catch (e) {
+          if (e.code === 'JARINGAN' || e.code === 'SERVER_BUSY') { this.jadwalkan(); break; }
+          if (e.code === 'AUTH_REQUIRED') break;
+          ditolak.push(e.message); hapus(x);
+        }
+      }
+    } finally { this._jalan = false; }
+    if (terkirim) {
+      this._diberi = false;
+      showToast('Perubahan terkirim', `${terkirim} perubahan dari HP sudah tersimpan di server.`, 'success');
+      ['absSave', 'aktSave', 'nilSave'].forEach(id => { const c = el(id); if (c && c.querySelector('.antre')) setSaveChip(id, 'ok'); });
+      segarkanDiam();
+    }
+    if (ditolak.length) showToast('Ada perubahan yang ditolak server', ditolak[0], 'danger');
+    else if (manual && !terkirim && this.baca().length) showToast('Belum terkirim', 'Server belum terjangkau. Dicoba lagi otomatis.', 'warning');
+  }
+};
+window.addEventListener('online', () => Outbox.kirim());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Outbox.kirim(); });
+
+/* ---------- 2 fitur) Jadwal mengajar: kelas & mapel terpilih otomatis ---------- */
+function slotJadwal(baris) {
+  const now = menitDari(jamSekarang()), hari = hariIniAngka();
+  const hariIni = (baris || []).filter(b => b.hari === hari).sort((a, b) => a.jamMulai.localeCompare(b.jamMulai));
+  if (!hariIni.length) return null;
+  const sedang = hariIni.find(b => now >= menitDari(b.jamMulai) - 10 && now <= menitDari(b.jamSelesai) + 10);
+  if (sedang) return { ...sedang, jenis: 'sekarang' };
+  const selesai = hariIni.filter(b => menitDari(b.jamSelesai) < now).pop();
+  const berikut = hariIni.find(b => menitDari(b.jamMulai) > now);
+  if (selesai && (!berikut || now - menitDari(selesai.jamSelesai) <= 90)) return { ...selesai, jenis: 'baru' };   // biasanya absensi diisi sesudah jam pelajaran
+  return berikut ? { ...berikut, jenis: 'berikut' } : { ...selesai, jenis: 'baru' };
+}
+const LABEL_SLOT = { sekarang: 'Jam pelajaran sekarang', baru: 'Baru selesai', berikut: 'Berikutnya' };
+function pilihDariJadwal(prefix) {
+  if (!['abs', 'akt', 'nil'].includes(prefix)) return;
+  const info = el(prefix + 'JadwalInfo');
+  return callApi('getJadwal').then(j => {
+    state.jadwal = j;
+    const slot = slotJadwal(j.baris), ada = slot && state.km.kelas.some(k => k.id === slot.idKelas);
+    if (!ada) { if (info) info.hidden = true; return; }
+    const manual = String(state.pickManual || '').split('|');
+    const pilihSendiri = manual[0] === isoToday() && menitDari(manual[1]) >= menitDari(slot.jamMulai) - 10;
+    const cocok = state.pick.idKelas === slot.idKelas && state.pick.idMapel === slot.idMapel;
+    if (!pilihSendiri && !cocok) { state.pick.idKelas = slot.idKelas; state.pick.idMapel = slot.idMapel; }
+    if (!info) return;
+    const sama = state.pick.idKelas === slot.idKelas && state.pick.idMapel === slot.idMapel;
+    info.hidden = false;
+    info.innerHTML = `<i class="bi bi-clock-history" aria-hidden="true"></i> <span>${LABEL_SLOT[slot.jenis]} ${jamTampil(slot.jamMulai)}–${jamTampil(slot.jamSelesai)}: <b>${escapeHtml(slot.namaKelas)}</b> · ${escapeHtml(slot.namaMapel)}${slot.ruang ? ' · ' + escapeHtml(slot.ruang) : ''}</span>`
+      + (sama ? '<span class="badge-st h">Sesuai jadwal</span>' : `<button type="button" class="text-link" data-action="pakai-jadwal" data-prefix="${prefix}">Pakai jadwal</button>`);
+  }).catch(() => { if (info) info.hidden = true; });
+}
+function heroJadwalHtml(j) {
+  if (!j) return '';
+  if (j.perluUnggah) return `<a class="hero-note" href="#" data-action="goto-jadwal"><i class="bi bi-calendar-week" aria-hidden="true"></i><span>Jadwal ${escapeHtml(j.semester || 'semester ini')} belum diunggah. Unggah agar kelas terpilih otomatis.</span><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`;
+  const slot = slotJadwal(j.hariIni);
+  if (!slot) return `<p class="hero-note is-plain"><i class="bi bi-calendar-check" aria-hidden="true"></i><span>Tidak ada jadwal mengajar hari ini.</span></p>`;
+  return `<a class="hero-note" href="#" data-action="buka-slot" data-kelas="${escapeHtml(slot.idKelas)}" data-mapel="${escapeHtml(slot.idMapel)}">
+    <i class="bi bi-clock-history" aria-hidden="true"></i><span>${LABEL_SLOT[slot.jenis]} ${jamTampil(slot.jamMulai)}–${jamTampil(slot.jamSelesai)}: <b>${escapeHtml(slot.namaKelas)}</b> · ${escapeHtml(slot.namaMapel)}</span><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`;
+}
+
+/* ---------- Pengaturan → Jadwal ---------- */
+const TEMPLAT_JADWAL = 'Hari,Jam Mulai,Jam Selesai,Kelas,Mapel,Ruang\nSenin,07.00,08.20,7A,Matematika,R. 7A\nSenin,08.20,09.40,7B,Informatika,Lab Komputer\nSelasa,10.00,11.20,8A,Matematika,R. 8A\n';
+function loadJadwalSet() {
+  if (!el('jadwalBody')) return;
+  if (!el('jadwalBody').dataset.loaded) showLoading('jadwalBody', 'list', 4);
+  callApi('getJadwal').then(renderJadwalSet).catch(err => handleLoadError('jadwalBody', err, loadJadwalSet));
+}
+function renderJadwalSet(j) {
+  state.jadwal = j;
+  const box = el('jadwalBody'); box.dataset.loaded = '1'; box.removeAttribute('aria-busy');
+  const tombol = `<div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
+      <button type="button" class="btn btn-secondary" data-action="templat-jadwal"><i class="bi bi-download" aria-hidden="true"></i> Unduh templat</button>
+      <button type="button" class="btn btn-secondary" data-action="add-jadwal"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah baris</button>
+      <button type="button" class="btn btn-primary" data-action="unggah-jadwal"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Unggah jadwal</button></div>`;
+  const pesan = j.perluUnggah
+    ? `<div class="info-note warn"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><p class="mb-0">${j.baris.length ? `Jadwal ini milik <b>${escapeHtml(j.semesterJadwal || 'semester lalu')}</b>. ` : ''}Unggah jadwal <b>${escapeHtml(j.semester)}</b> dari Excel atau CSV. Jadwal lama diganti seluruhnya.</p></div>`
+    : `<div class="info-note"><i class="bi bi-info-circle" aria-hidden="true"></i><p class="mb-0">Jadwal <b>${escapeHtml(j.semester)}</b> aktif. Saat membuka Absensi, Keaktifan, atau Nilai, kelas yang sedang diajar terpilih otomatis.</p></div>`;
+  if (!j.baris.length) { box.innerHTML = pesan + tombol + '<div id="jadwalEmpty"></div>'; return showState('jadwalEmpty', 'empty', { icon: 'bi-calendar', title: 'Belum ada jadwal mengajar', text: 'Unduh templat, isi hari, jam, kelas, dan mapel, lalu unggah di sini.', actionLabel: 'Unggah jadwal', actionIcon: 'bi-file-earmark-arrow-up', onAction: openUnggahJadwal }); }
+  const hariAda = [...new Set(j.baris.map(b => b.hari))].sort();
+  box.innerHTML = pesan + tombol + `<div class="week-grid">${hariAda.map(h => `<div class="tile day-col"><h3 class="day-name">${NAMA_HARI_JADWAL[h]}${h === hariIniAngka() ? ' <span class="badge-st i">Hari ini</span>' : ''}</h3>
+    <ul class="slot-list">${j.baris.filter(b => b.hari === h).map(b => `<li class="slot">
+      <span class="slot-time">${jamTampil(b.jamMulai)}<small>${jamTampil(b.jamSelesai)}</small></span>
+      <span class="grow"><b>${escapeHtml(b.namaKelas)}</b><small>${escapeHtml(b.namaMapel)}${b.ruang ? ' · ' + escapeHtml(b.ruang) : ''}</small></span>
+      <span class="row-actions"><button type="button" class="btn-icon" data-action="edit-jadwal" data-id="${escapeHtml(b.id)}" aria-label="Ubah jadwal ${escapeHtml(b.namaKelas)} ${NAMA_HARI_JADWAL[h]}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+        <button type="button" class="btn-icon danger" data-action="delete-jadwal" data-id="${escapeHtml(b.id)}" aria-label="Hapus jadwal ${escapeHtml(b.namaKelas)} ${NAMA_HARI_JADWAL[h]}"><i class="bi bi-trash" aria-hidden="true"></i></button></span></li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+function openUnggahJadwal() {
+  let token = null;
+  openFormModal({
+    title: 'Unggah jadwal mengajar', saveLabel: 'Simpan jadwal',
+    bodyHtml: `<p class="text-muted small mb-3">Kolom yang dibaca: <b>Hari</b>, <b>Jam Mulai</b>, <b>Jam Selesai</b>, <b>Kelas</b>, <b>Mapel</b>, dan <b>Ruang</b> (boleh kosong). Jam ditulis 07.00 atau 07:00. Kelas atau mapel yang belum ada dibuat otomatis. Jadwal lama diganti.</p>
+      <label class="dropzone" id="jdwDrop"><i class="bi bi-calendar-week" aria-hidden="true"></i>
+        <span>Seret &amp; lepas berkas jadwal di sini, atau <span class="text-link">pilih berkas</span></span>
+        <small>.xlsx, .xls, atau .csv · maksimal 5 MB</small>
+        <input type="file" id="jdwFile" accept=".xlsx,.xls,.csv"></label>
+      <div id="jdwResult" class="mt-3" aria-live="polite"></div>`,
+    onSubmit: async (form, btn, m) => {
+      if (!token) return showToast('Pilih berkas dulu', 'Jadwal diperiksa sebelum disimpan.', 'warning');
+      setBusy(btn, true);
+      try {
+        const r = await callApi('simpanJadwal', { token }, { sesudah: [['getJadwal', {}], ['getKelasMapel', {}]] });
+        m.hide();
+        showToast(`${r.jumlah} jam pelajaran tersimpan`, [r.semester, r.kelasBaru ? r.kelasBaru + ' kelas baru' : '', r.mapelBaru ? r.mapelBaru + ' mapel baru' : ''].filter(Boolean).join(' · '), 'success');
+        loadJadwalSet();
+      } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+  const save = el('formModalSave'); save.disabled = true;
+  const drop = el('jdwDrop'), input = el('jdwFile');
+  const handle = file => {
+    if (!file) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return showState('jdwResult', 'error', { title: 'Format berkas tidak didukung', text: 'Gunakan berkas .xlsx, .xls, atau .csv.' });
+    showLoading('jdwResult', 'table', 3); save.disabled = true; token = null;
+    const reader = new FileReader();
+    reader.onload = () => callApi('previewJadwal', { namaBerkas: file.name, mimeType: file.type || 'application/octet-stream', base64: String(reader.result).split(',')[1] })
+      .then(r => {
+        token = r.token;
+        const box = el('jdwResult'); box.removeAttribute('aria-busy');
+        box.innerHTML = `<p class="small mb-2"><b>${escapeHtml(file.name)}</b> · <span class="ok">${r.jumlahValid} siap disimpan</span>${r.jumlahGagal ? ` · <span class="bad">${r.jumlahGagal} baris salah, tidak ikut disimpan</span>` : ''}</p>
+          <div class="table-card import-preview"><div class="table-responsive"><table class="table mb-0">
+          <thead><tr><th class="th-upper">Baris</th><th class="th-upper">Hari</th><th class="th-upper">Jam</th><th class="th-upper">Kelas</th><th class="th-upper">Mapel</th><th class="th-upper">Status</th></tr></thead>
+          <tbody>${r.rows.map(x => `<tr class="${x.valid ? '' : 'row-bad'}"><td data-label="Baris">${x.baris}</td><td data-label="Hari" class="cell-title"><span class="cell-main fw-normal">${escapeHtml(x.namaHari)}</span></td>
+            <td data-label="Jam">${x.jamMulai ? jamTampil(x.jamMulai) + '–' + jamTampil(x.jamSelesai) : '–'}</td><td data-label="Kelas">${escapeHtml(x.kelas || '–')}</td><td data-label="Mapel">${escapeHtml(x.mapel || '–')}</td>
+            <td data-label="Status" class="${x.valid ? 'ok' : 'bad'}"><i class="bi ${x.valid ? 'bi-check-circle' : 'bi-exclamation-circle'}" aria-hidden="true"></i> ${escapeHtml(x.pesan)}</td></tr>`).join('')}</tbody></table></div></div>`;
+        save.disabled = !r.jumlahValid;
+        save.textContent = r.jumlahValid ? `Simpan ${r.jumlahValid} jam pelajaran` : 'Simpan jadwal';
+      }).catch(err => handleLoadError('jdwResult', err, () => handle(file)));
+    reader.readAsDataURL(file);
+  };
+  input.onchange = () => handle(input.files[0]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('is-over'); };
+  drop.ondragleave = () => drop.classList.remove('is-over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('is-over'); handle(e.dataTransfer.files[0]); };
+}
+function openJadwalForm(b = null) {
+  ensurePilihan().then(km => {
+    const opsi = (list, pilih) => list.map(x => `<option value="${escapeHtml(x.id)}" ${x.id === pilih ? 'selected' : ''}>${escapeHtml(x.nama)}</option>`).join('');
+    openFormModal({
+      title: b ? 'Ubah jam pelajaran' : 'Tambah jam pelajaran', saveLabel: 'Simpan',
+      bodyHtml: `<div class="row g-3">
+        <div class="col-12 col-md-4"><label class="form-label" for="jfHari">Hari</label><select class="form-select" id="jfHari">${[1, 2, 3, 4, 5, 6].map(h => `<option value="${h}" ${b && b.hari === h ? 'selected' : ''}>${NAMA_HARI_JADWAL[h]}</option>`).join('')}</select></div>
+        <div class="col-6 col-md-4"><label class="form-label" for="jfMulai">Jam mulai</label><input class="form-control" type="time" id="jfMulai" value="${b ? b.jamMulai : '07:00'}"></div>
+        <div class="col-6 col-md-4"><label class="form-label" for="jfSelesai">Jam selesai</label><input class="form-control" type="time" id="jfSelesai" value="${b ? b.jamSelesai : '08:20'}"></div>
+        <div class="col-md-4"><label class="form-label" for="jfKelas">Kelas</label><select class="form-select" id="jfKelas">${opsi(km.kelas, b && b.idKelas)}</select></div>
+        <div class="col-md-4"><label class="form-label" for="jfMapel">Mata pelajaran</label><select class="form-select" id="jfMapel">${opsi(km.mapel, b ? b.idMapel : (km.kelas[0] || {}).idMapel)}</select></div>
+        <div class="col-md-4"><label class="form-label" for="jfRuang">Ruang <span class="text-muted">(opsional)</span></label><input class="form-control" id="jfRuang" maxlength="30" value="${escapeHtml(b ? b.ruang : '')}"></div></div>`,
+      onSubmit: async (form, btn, m) => {
+        if (!km.kelas.length) return showToast('Tambah kelas dulu', 'Jadwal memerlukan kelas.', 'warning');
+        setBusy(btn, true);
+        try {
+          await callApi('saveJadwalBaris', { id: b ? b.id : null, hari: el('jfHari').value, jamMulai: el('jfMulai').value, jamSelesai: el('jfSelesai').value, idKelas: el('jfKelas').value, idMapel: el('jfMapel').value, ruang: el('jfRuang').value.trim() }, { sesudah: [['getJadwal', {}]] });
+          m.hide(); showToast('Jadwal disimpan', '', 'success'); loadJadwalSet();
+        } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+      }
+    });
+  });
+}
+
+/* ---------- 1 fitur) Jurnal mengajar per pertemuan (di halaman Absensi) ---------- */
+function loadJurnal() {
+  const box = el('jurnalBox'); if (!box || !state.absensi.siswa.length) { if (box) box.innerHTML = ''; return; }
+  callApi('getJurnal', absKey()).then(renderJurnal).catch(() => { box.innerHTML = ''; });
+}
+function renderJurnal(d) {
+  const box = el('jurnalBox'), j = d.jurnal || {}, pilih = new Set(j.menonjol || []);
+  state.jurnalPilih = pilih;
+  const tgl = absKey().tanggal;
+  box.innerHTML = `<div class="tile jurnal-card">
+    <div class="panel-head"><div><h2 class="section-title">Jurnal pertemuan</h2><p class="panel-sub">${formatTglPanjang(tgl)}${d.sebelumnya ? ` · sebelumnya (${formatTglPendek(d.sebelumnya.tanggal)}): ${escapeHtml(d.sebelumnya.materi)}` : ''}</p></div>
+      <span id="jurSave" aria-live="polite">${d.jurnal ? '<span class="save-chip ok"><i class="bi bi-check-circle" aria-hidden="true"></i> Tersimpan</span>' : ''}</span></div>
+    <div class="row g-3">
+      <div class="col-12"><label class="form-label" for="jurMateri">Materi yang diajarkan</label><input class="form-control" id="jurMateri" maxlength="300" value="${escapeHtml(j.materi || '')}" placeholder="Contoh: Operasi hitung pecahan"></div>
+      <div class="col-md-6"><label class="form-label" for="jurKegiatan">Kegiatan pembelajaran <span class="text-muted">(opsional)</span></label><textarea class="form-control" id="jurKegiatan" rows="2" maxlength="1000" placeholder="Contoh: Diskusi kelompok, latihan soal">${escapeHtml(j.kegiatan || '')}</textarea></div>
+      <div class="col-md-6"><label class="form-label" for="jurCatatan">Catatan kelas <span class="text-muted">(opsional)</span></label><textarea class="form-control" id="jurCatatan" rows="2" maxlength="1000" placeholder="Contoh: Kelas kondusif, 3 siswa belum paham">${escapeHtml(j.catatan || '')}</textarea></div>
+      <div class="col-12"><span class="form-label d-block" id="jurMenonjolLbl">Siswa yang menonjol <span class="text-muted">(ketuk nama)</span></span>
+        <div class="chip-group chip-wrap" role="group" aria-labelledby="jurMenonjolLbl">${state.absensi.siswa.map(s => `<button type="button" class="chip" data-action="jurnal-siswa" data-id="${escapeHtml(s.id)}" aria-pressed="${pilih.has(s.id)}">${escapeHtml(s.nama.split(' ').slice(0, 2).join(' '))}</button>`).join('')}</div></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 justify-content-end mt-4">
+      ${d.jurnal ? '<button type="button" class="btn btn-secondary" data-action="jurnal-hapus"><i class="bi bi-trash" aria-hidden="true"></i> Hapus jurnal</button>' : ''}
+      <button type="button" class="btn btn-primary" data-action="jurnal-simpan" id="btnJurnal"><i class="bi bi-journal-text" aria-hidden="true"></i> Simpan jurnal</button></div></div>`;
+}
+async function simpanJurnal(btn) {
+  const materi = el('jurMateri').value.trim();
+  if (!materi) { setFieldError(el('jurMateri'), 'Isi materi yang diajarkan.'); el('jurMateri').focus(); return; }
+  setFieldError(el('jurMateri'), '');
+  setBusy(btn, true);
+  try {
+    const r = await callApi('saveJurnal', { ...absKey(), materi, kegiatan: el('jurKegiatan').value.trim(), catatan: el('jurCatatan').value.trim(), menonjol: [...(state.jurnalPilih || [])] });
+    el('jurSave').innerHTML = r && r.__antre ? '<span class="save-chip antre"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Disimpan di HP</span>' : '<span class="save-chip ok"><i class="bi bi-check-circle" aria-hidden="true"></i> Tersimpan</span>';
+    if (!(r && r.__antre)) showToast('Jurnal disimpan', formatTglPanjang(absKey().tanggal), 'success');
+  } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+}
+
+/* ---------- 3 fitur) Pemanggil siswa acak (kuis lisan) ---------- */
+async function openPemanggilAcak() {
+  if (!state.keaktifan.siswa.length) return showToast('Belum ada siswa', 'Pilih kelas yang sudah berisi siswa.', 'warning');
+  const k = aktKey(), kunciSesi = [k.idKelas, k.idMapel, k.tanggal].join('|');
+  state.acak = state.acak && state.acak.kunci === kunciSesi ? state.acak : { kunci: kunciSesi, sudah: new Set(), ulang: false };
+  let hadir = null;
+  try { const a = await callApi('getAbsensi', k); if (a && a.tersimpan) hadir = new Set(a.siswa.filter(s => (s.status || 'H') === 'H').map(s => s.id)); } catch (e) { }
+  const calon = () => state.keaktifan.siswa.filter(s => (!hadir || hadir.has(s.id)) && (state.acak.ulang || !state.acak.sudah.has(s.id)));
+  openFormModal({ title: 'Panggil siswa acak', hideFooter: true, bodyHtml: `<div class="acak">
+    <p class="acak-info" id="acakInfo"></p>
+    <div class="acak-stage" aria-live="polite"><span class="acak-nama" id="acakNama">Siap?</span><span class="acak-sub" id="acakSub">Ketuk "Acak nama" untuk memilih siswa</span></div>
+    <div class="acak-aksi" id="acakAksi" hidden>
+      <button type="button" class="tog benar acak-btn" data-acak="Benar"><i class="bi bi-check-lg" aria-hidden="true"></i> Benar +${state.keaktifan.poinBenar}</button>
+      <button type="button" class="tog salah acak-btn" data-acak="Salah"><i class="bi bi-x-lg" aria-hidden="true"></i> Salah +${state.keaktifan.poinSalah}</button>
+      <button type="button" class="btn btn-secondary acak-btn" data-acak="lewati">Lewati</button></div>
+    <button type="button" class="btn btn-primary btn-lg w-100 mt-3" id="acakGo"><i class="bi bi-shuffle" aria-hidden="true"></i> Acak nama</button>
+    <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" role="switch" id="acakUlang" ${state.acak.ulang ? 'checked' : ''}>
+      <label class="form-check-label" for="acakUlang">Siswa yang sudah dipanggil boleh terpilih lagi</label></div></div>` });
+  let pilihan = null;
+  const info = () => { const n = calon().length; el('acakInfo').innerHTML = hadir ? `${n} siswa hadir${state.acak.ulang ? '' : ' belum dipanggil'}` : `${n} siswa${state.acak.ulang ? '' : ' belum dipanggil'} · absensi hari ini belum diisi, semua siswa ikut diacak`; };
+  info();
+  el('acakUlang').onchange = e => { state.acak.ulang = e.target.checked; info(); };
+  el('acakGo').onclick = () => {
+    const c = calon();
+    if (!c.length) { el('acakNama').textContent = 'Semua sudah dipanggil'; el('acakSub').textContent = 'Nyalakan "boleh terpilih lagi" untuk mengulang.'; el('acakAksi').hidden = true; return; }
+    pilihan = c[Math.floor(Math.random() * c.length)];
+    const nama = el('acakNama'), go = el('acakGo'); go.disabled = true; el('acakAksi').hidden = true;
+    const selesai = () => {
+      nama.textContent = pilihan.nama; nama.classList.remove('is-rolling'); pop(nama);
+      el('acakSub').textContent = pilihan.jenis ? `Hari ini sudah tercatat: ${pilihan.jenis}` : `Total poin semester: ${formatAngka(pilihan.totalPoin)}`;
+      el('acakAksi').hidden = false; go.disabled = false; go.innerHTML = '<i class="bi bi-shuffle" aria-hidden="true"></i> Acak lagi'; haptic(12);
+    };
+    if (prefersReduced() || c.length === 1) return selesai();
+    nama.classList.add('is-rolling');
+    let n = 0, jeda = 45;
+    const putar = () => { nama.textContent = c[Math.floor(Math.random() * c.length)].nama; n++; jeda *= 1.12; if (n < 16) setTimeout(putar, jeda); else selesai(); };
+    putar();
+  };
+  document.querySelectorAll('#formModalBody [data-acak]').forEach(b => b.onclick = () => {
+    if (!pilihan) return;
+    const jenis = b.dataset.acak;
+    state.acak.sudah.add(pilihan.id);
+    if (jenis !== 'lewati' && pilihan.jenis !== jenis) setAktif(pilihan.id, jenis);
+    if (jenis !== 'lewati') showToast(`${pilihan.nama.split(' ')[0]}: ${jenis}`, `+${poinOf(jenis)} poin keaktifan`, 'success');
+    el('acakAksi').hidden = true; el('acakSub').textContent = jenis === 'lewati' ? 'Dilewati' : `Tercatat ${jenis}`;
+    info();
+  });
+}
+
+/* ---------- 4 fitur) Remedial & pengayaan (tab di halaman Nilai) ---------- */
+function loadRemedial() {
+  const box = el('tableRemedial');
+  if (!box.dataset.loaded) showLoading('tableRemedial', 'table', 5);
+  callApi('getRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }).then(renderRemedial).catch(err => handleLoadError('tableRemedial', err, loadRemedial));
+}
+const STATUS_REM = { perlu: ['a', 'bi-exclamation-circle', 'Perlu remedial'], 'tuntas-remedial': ['h', 'bi-check-circle', 'Tuntas lewat remedial'], tuntas: ['i', 'bi-check-lg', 'Tuntas'], belum: ['neutral', 'bi-hourglass', 'Belum dinilai'] };
+function renderRemedial(d) {
+  state.remedial = d; state.remFilter = state.remFilter || (d.ringkas.perlu ? 'perlu' : 'semua');
+  const box = el('tableRemedial'); box.dataset.loaded = '1'; box.removeAttribute('aria-busy');
+  if (!d.siswa.length) return showState('tableRemedial', 'empty', { icon: 'bi-people', title: 'Belum ada siswa di kelas ini' });
+  const R = d.ringkas, saring = { perlu: s => s.status === 'perlu', tuntas: s => s.status === 'tuntas' || s.status === 'tuntas-remedial', semua: () => true }[state.remFilter] || (() => true);
+  const rows = d.siswa.filter(saring);
+  box.innerHTML = `<div class="sum-grid rem-sum">
+      <div class="sum-tile a"><span class="sum-dot" aria-hidden="true"><i class="bi bi-exclamation-lg"></i></span><span class="sum-txt"><b>${R.perlu}</b><span>Perlu remedial</span></span></div>
+      <div class="sum-tile h"><span class="sum-dot" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span><span class="sum-txt"><b>${R.tuntasRemedial}</b><span>Tuntas lewat remedial</span></span></div>
+      <div class="sum-tile i"><span class="sum-dot" aria-hidden="true"><i class="bi bi-check-lg"></i></span><span class="sum-txt"><b>${R.tuntas}</b><span>Tuntas</span></span></div>
+      <div class="sum-tile s"><span class="sum-dot" aria-hidden="true"><i class="bi bi-hourglass"></i></span><span class="sum-txt"><b>${R.belum}</b><span>Belum dinilai</span></span></div></div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div class="chip-group" role="group" aria-label="Saring siswa">${[['perlu', 'Perlu remedial'], ['tuntas', 'Sudah tuntas'], ['semua', 'Semua']].map(([k, l]) => `<button type="button" class="chip" data-action="rem-filter" data-f="${k}" aria-pressed="${state.remFilter === k}">${l}</button>`).join('')}</div>
+      <span class="text-muted small">KKM ${d.kkm}${d.naikKkm ? ' · remedial ≥ KKM membuat nilai akhir = KKM' : ''}</span></div>
+    ${rows.length ? `<div class="table-card"><div class="table-responsive"><table class="table table-hover">
+      <thead><tr><th class="no-col">No</th><th>Nama Siswa</th><th class="num">Nilai Asli</th><th class="num">Nilai Akhir</th><th>Status</th><th>Remedial / Pengayaan</th></tr></thead>
+      <tbody>${rows.map((s, i) => { const st = STATUS_REM[s.status], rec = s.status === 'tuntas' ? s.pengayaan : s.remedial, jenis = s.status === 'tuntas' ? 'pengayaan' : 'remedial';
+        return `<tr><td class="no-col">${i + 1}</td><td class="cell-title" data-label="Nama"><span class="cell-main">${escapeHtml(s.nama)}</span></td>
+        <td class="num" data-label="Nilai asli">${s.nilaiAsli == null ? '–' : formatDesimal(s.nilaiAsli)}</td><td class="num" data-label="Nilai akhir">${s.nilaiAkhir == null ? '–' : formatDesimal(s.nilaiAkhir)}</td>
+        <td data-label="Status"><span class="badge-st ${st[0]}"><i class="bi ${st[1]}" aria-hidden="true"></i>${st[2]}</span></td>
+        <td data-label="${jenis === 'remedial' ? 'Remedial' : 'Pengayaan'}">${s.status === 'belum' ? '<span class="text-muted small">Lengkapi tugas, UTS, UAS dulu</span>'
+          : `<div class="rem-cell">${rec ? `<span><b>${formatDesimal(rec.nilai)}</b> <small class="text-muted">${formatTglPendek(rec.tanggal)}${rec.percobaan > 1 ? ' · percobaan ke-' + rec.percobaan : ''}</small></span>` : ''}
+            <button type="button" class="btn btn-${rec ? 'secondary' : 'primary'} btn-sm" data-action="rem-catat" data-id="${escapeHtml(s.id)}" data-jenis="${jenis}">${rec ? 'Ubah' : jenis === 'remedial' ? 'Catat remedial' : 'Catat pengayaan'}</button></div>`}</td></tr>`; }).join('')}</tbody></table></div></div>`
+    : '<div id="remEmpty"></div>'}`;
+  if (!rows.length) showState('remEmpty', 'done', { icon: 'bi-emoji-smile', title: state.remFilter === 'perlu' ? 'Tidak ada yang perlu remedial' : 'Tidak ada siswa di daftar ini', text: state.remFilter === 'perlu' ? 'Semua siswa yang sudah dinilai mencapai KKM.' : '' });
+}
+function openRemedialForm(s, jenis) {
+  const rec = s[jenis] || {};
+  openFormModal({
+    title: (jenis === 'remedial' ? 'Remedial ' : 'Pengayaan ') + s.nama, saveLabel: 'Simpan',
+    bodyHtml: `<p class="text-muted small">Nilai asli ${s.nilaiAsli == null ? '–' : formatDesimal(s.nilaiAsli)} · KKM ${state.remedial.kkm}.${jenis === 'remedial' && state.remedial.naikKkm ? ' Nilai remedial ≥ KKM membuat nilai akhir tepat KKM.' : ''}</p>
+      <div class="row g-3"><div class="col-6"><label class="form-label" for="rfNilai">Nilai ${jenis}</label><input class="form-control" id="rfNilai" inputmode="decimal" value="${rec.nilai ?? ''}" placeholder="0–100"></div>
+      <div class="col-6"><label class="form-label" for="rfTgl">Tanggal</label><input class="form-control" type="date" id="rfTgl" value="${rec.tanggal || isoToday()}" max="${isoToday()}"></div>
+      <div class="col-12"><label class="form-label" for="rfCat">Catatan <span class="text-muted">(opsional)</span></label><input class="form-control" id="rfCat" maxlength="300" value="${escapeHtml(rec.catatan || '')}" placeholder="${jenis === 'remedial' ? 'Contoh: Tes ulang lisan bab pecahan' : 'Contoh: Soal pemecahan masalah tingkat lanjut'}"></div>
+      ${rec.nilai != null ? '<div class="col-12 form-text">Kosongkan nilai lalu simpan untuk menghapus catatan ini.</div>' : ''}</div>`,
+    onSubmit: async (form, btn, m) => {
+      const v = el('rfNilai').value.trim(), err = cekNilai(v);
+      if (err || (v === '' && rec.nilai == null)) { setFieldError(el('rfNilai'), err || 'Isi nilai 0–100.'); return; }
+      setBusy(btn, true);
+      try {
+        await callApi('saveRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, idSiswa: s.id, jenis, nilai: v === '' ? null : Number(v.replace(',', '.')), tanggal: el('rfTgl').value, catatan: el('rfCat').value.trim() });
+        m.hide(); showToast(v === '' ? 'Catatan dihapus' : (jenis === 'remedial' ? 'Remedial dicatat' : 'Pengayaan dicatat'), s.nama, 'success'); loadRemedial();
+      } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+}
+
+/* ---------- 5 fitur) Rapor perkembangan per siswa ---------- */
+function openRapor(idSiswa, idMapel) {
+  state.rapor = { idSiswa, idMapel: idMapel || null };
+  bootstrap.Modal.getOrCreateInstance(el('raporModal')).show();
+  showLoading('raporBody', 'list', 6);
+  const p = { idSiswa, idMapel, rentang: state.rekap ? state.rekap.rentang : 'semester' };
+  if (p.rentang === 'kustom') { p.dari = el('rekDari').value; p.sampai = el('rekSampai').value; }
+  callApi('getRaporSiswa', p).then(renderRapor).catch(err => handleLoadError('raporBody', err, () => openRapor(idSiswa, idMapel)));
+}
+function renderRapor(d) {
+  const box = el('raporBody'); box.removeAttribute('aria-busy');
+  el('raporTitle').textContent = 'Rapor ' + d.siswa.nama;
+  const C = 2 * Math.PI * 22, off = v => (C * (1 - Math.max(0, Math.min(100, v || 0)) / 100)).toFixed(1);
+  const kh = d.kehadiran, ka = d.keaktifan, n = d.nilai, banding = (a, b) => a == null || b == null ? '' : `<span class="delta ${a > b ? 'up' : a < b ? 'down' : 'flat'}">${a >= b ? 'di atas' : 'di bawah'} rata-rata kelas ${formatDesimal(b)}</span>`;
+  box.innerHTML = `<div class="rapor" id="raporIsi">
+    <header class="rapor-kop"><img src="./img/logo.png" alt="" width="44" height="55"><div><b>${escapeHtml(d.sekolah)}</b><span>Rapor perkembangan siswa · ${escapeHtml(d.semester)}</span></div></header>
+    <div class="rapor-id">
+      <div><span>Nama</span><b>${escapeHtml(d.siswa.nama)}</b></div><div><span>NISN</span><b>${escapeHtml(d.siswa.nisn || '–')}</b></div>
+      <div><span>Kelas</span><b>${escapeHtml(d.siswa.kelas)}${d.siswa.aktif ? '' : ' (nonaktif)'}</b></div>
+      <div><span>Mata pelajaran</span>${d.mapel.length > 1 ? `<select class="form-select form-select-sm no-print" id="raporMapel" aria-label="Mata pelajaran">${d.mapel.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === d.idMapel ? 'selected' : ''}>${escapeHtml(m.nama)}</option>`).join('')}</select><b class="only-print">${escapeHtml(d.namaMapel)}</b>` : `<b>${escapeHtml(d.namaMapel)}</b>`}</div>
+      <div><span>Periode</span><b>${formatTglPendek(d.dari)} – ${formatTglPendek(d.sampai)}</b></div></div>
+    <div class="rapor-stats">
+      <div class="stat" style="--stat-tone: var(--chart-2)"><div class="stat-top"><span class="stat-label">Kehadiran</span><span class="stat-icon green"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span></div>
+        <div class="stat-mid"><div class="stat-value">${kh.persen == null ? '–' : formatDesimal(kh.persen) + '<small>%</small>'}</div>
+        <svg class="ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="track" cx="28" cy="28" r="22" fill="none" stroke-width="6"/><circle class="value" cx="28" cy="28" r="22" fill="none" stroke-width="6" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off(kh.persen)}"/></svg></div>
+        <div class="stat-foot"><span>H ${kh.H} · S ${kh.S} · I ${kh.I} · A ${kh.A}</span>${banding(kh.persen, kh.rataKelas)}</div></div>
+      <div class="stat" style="--stat-tone: var(--chart-1)"><div class="stat-top"><span class="stat-label">Keaktifan</span><span class="stat-icon"><i class="bi bi-star" aria-hidden="true"></i></span></div>
+        <div class="stat-value">${ka.skor == null ? '–' : formatDesimal(ka.skor) + '<small>/100</small>'}</div>
+        <div class="stat-foot"><span>${ka.benar} benar · ${ka.salah} salah · ${formatAngka(ka.totalPoin)} poin</span>${banding(ka.skor, ka.rataKelas)}</div></div>
+      <div class="stat" style="--stat-tone: var(--chart-3)"><div class="stat-top"><span class="stat-label">Nilai akhir</span><span class="stat-icon yellow"><i class="bi bi-journal-check" aria-hidden="true"></i></span></div>
+        <div class="stat-value">${n.akhir == null ? '–' : formatDesimal(n.akhir) + '<small>/100</small>'}</div>
+        <div class="stat-foot">${n.akhir == null ? '<span>Nilai tugas, UTS, atau UAS belum lengkap</span>' : `<span class="grade-pill ${n.tuntas ? 'tuntas' : 'katrol'}">${n.viaRemedial ? 'Tuntas lewat remedial' : n.tuntas ? 'Tuntas' : 'Katrol'}</span>`}${banding(n.akhir, n.rataKelas)}</div></div></div>
+    <div class="bento rapor-charts">
+      <div class="tile lg-8"><div class="panel-head"><div><h3 class="section-title">Poin keaktifan per pertemuan</h3><p class="panel-sub">Garis biru siswa, garis abu rata-rata kelas</p></div></div>
+        ${ka.labels.length ? '<div class="chart-box"><canvas id="raporLine" role="img" aria-label="Grafik poin keaktifan siswa dibanding rata-rata kelas"></canvas></div>' : '<div id="raporLineKosong"></div>'}</div>
+      <div class="tile lg-4"><div class="panel-head"><div><h3 class="section-title">Komponen nilai</h3><p class="panel-sub">Garis putus-putus = KKM ${d.kkm}</p></div></div>
+        <div class="chart-box"><canvas id="raporBar" role="img" aria-label="Nilai tugas ${n.tugas ?? '-'}, UTS ${n.uts ?? '-'}, UAS ${n.uas ?? '-'}, nilai akhir ${n.akhir ?? '-'}"></canvas></div></div>
+      <div class="tile lg-6"><div class="panel-head"><h3 class="section-title">Tidak hadir</h3></div>
+        ${kh.tidakHadir.length ? `<div class="absen-list">${kh.tidakHadir.map(a => `<span class="badge-st ${a.status.toLowerCase()}"><i class="bi ${STATUS_IKON[a.status]}" aria-hidden="true"></i>${formatTglPendek(a.tanggal)} · ${STATUS_NAMA[a.status]}</span>`).join('')}</div>` : '<p class="text-muted mb-0"><i class="bi bi-emoji-smile" aria-hidden="true"></i> Hadir di semua pertemuan.</p>'}</div>
+      <div class="tile lg-6"><div class="panel-head"><h3 class="section-title">Sorotan dan tindak lanjut</h3></div>
+        <ul class="rapor-list">${d.sorotan.map(x => `<li><i class="bi bi-star-fill text-warning" aria-hidden="true"></i><span>Menonjol pada ${formatTglPendek(x.tanggal)}: ${escapeHtml(x.materi)}</span></li>`).join('')}
+          ${d.remedial ? `<li><i class="bi bi-arrow-repeat" aria-hidden="true"></i><span>Remedial ${formatTglPendek(d.remedial.tanggal)}: nilai ${formatDesimal(d.remedial.nilai)}${d.remedial.catatan ? ' · ' + escapeHtml(d.remedial.catatan) : ''}</span></li>` : ''}
+          ${d.pengayaan ? `<li><i class="bi bi-rocket-takeoff" aria-hidden="true"></i><span>Pengayaan ${formatTglPendek(d.pengayaan.tanggal)}: nilai ${formatDesimal(d.pengayaan.nilai)}${d.pengayaan.catatan ? ' · ' + escapeHtml(d.pengayaan.catatan) : ''}</span></li>` : ''}
+          ${!d.sorotan.length && !d.remedial && !d.pengayaan ? '<li class="text-muted">Belum ada sorotan dari jurnal mengajar, remedial, atau pengayaan.</li>' : ''}</ul></div>
+      <div class="tile rapor-catatan"><div class="panel-head"><h3 class="section-title">Catatan guru</h3><span class="badge-st neutral no-print"><i class="bi bi-lock" aria-hidden="true"></i>Hanya terlihat oleh guru</span></div>
+        <p class="mb-0">${d.siswa.catatan ? escapeHtml(d.siswa.catatan) : '<span class="text-muted">Belum ada catatan khusus.</span>'}</p></div></div>
+    <footer class="rapor-ttd"><span>Gresik, ${formatTglPanjang(isoToday()).replace(/^[^,]+, /, '')}</span><span>Guru mata pelajaran</span><b>${escapeHtml(d.guru)}</b></footer></div>`;
+  if (ka.labels.length) renderChart('raporLine', () => ({ type: 'line', data: { labels: ka.labels, datasets: [
+      { label: 'Siswa', data: ka.siswa, borderColor: getCssVar('--chart-1'), backgroundColor: 'transparent', borderWidth: 2.5, tension: .35, pointRadius: 3, pointBackgroundColor: getCssVar('--chart-1') },
+      { label: 'Rata-rata kelas', data: ka.kelas, borderColor: getCssVar('--text-secondary'), borderDash: [5, 4], borderWidth: 1.5, tension: .35, pointRadius: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: getCssVar('--border-color') } }, x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 10 } } } } }));
+  else showState('raporLineKosong', 'empty', { icon: 'bi-graph-up', title: 'Belum ada catatan keaktifan', text: 'Grafik muncul setelah keaktifan dicatat.' });
+  const komp = [['Tugas', n.tugas], ['UTS', n.uts], ['UAS', n.uas], ['Akhir', n.akhir]];
+  renderChart('raporBar', () => ({ type: 'bar', data: { labels: komp.map(x => x[0]), datasets: [{ data: komp.map(x => x[1]), backgroundColor: komp.map((x, i) => getCssVar(i === 3 ? (n.tuntas ? '--chart-2' : '--chart-5') : '--chart-1')), borderRadius: 8, maxBarThickness: 44 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, grid: { color: getCssVar('--border-color') } }, x: { grid: { display: false } } } },
+    plugins: [{ id: 'kkm', afterDatasetsDraw(c) { const y = c.scales.y.getPixelForValue(d.kkm), ctx = c.ctx; ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = getCssVar('--danger'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(c.chartArea.left, y); ctx.lineTo(c.chartArea.right, y); ctx.stroke(); ctx.restore(); } }] }));
+  const sel = el('raporMapel'); if (sel) sel.onchange = () => openRapor(state.rapor.idSiswa, sel.value);
+}
+function cetakRapor() {
+  if (!el('raporIsi')) return;
+  document.body.classList.add('cetak-rapor');
+  document.body.classList.toggle('rapor-tanpa-catatan', !el('raporCatatan').checked);
+  const selesai = () => { document.body.classList.remove('cetak-rapor', 'rapor-tanpa-catatan'); window.removeEventListener('afterprint', selesai); };
+  window.addEventListener('afterprint', selesai);
+  setTimeout(() => { window.print(); setTimeout(selesai, 1500); }, 60);
+}
+
+/* ---------- 6 fitur) Catatan khusus siswa & 5) status nonaktif ---------- */
+const _catatanKelas = {};
+function tandaiCatatan(containerId) {
+  const idKelas = state.pick.idKelas; if (!idKelas) return;
+  callApi('getSiswaKelas', { idKelas }).then(rows => {
+    (rows || []).forEach(s => { _catatanKelas[s.id] = s; });
+    document.querySelectorAll(`#${containerId} tr[data-id]`).forEach(tr => {
+      const s = _catatanKelas[tr.dataset.id], cell = tr.querySelector('.cell-title'); if (!s || !cell) return;
+      const ada = cell.querySelector('.note-btn'); if (ada) ada.remove();
+      if (!s.catatan) return;
+      cell.insertAdjacentHTML('beforeend', `<button type="button" class="note-btn" data-action="catatan-siswa" data-id="${escapeHtml(s.id)}" aria-label="Catatan khusus ${escapeHtml(s.nama)}: ${escapeHtml(s.catatan)}" title="${escapeHtml(s.catatan)}"><i class="bi bi-sticky-fill" aria-hidden="true"></i></button>`);
+    });
+  }).catch(() => { });
+}
+function openCatatanSiswa(id) {
+  const s = findBy(state.siswaKelas, id) || _catatanKelas[id]; if (!s) return;
+  openFormModal({
+    title: 'Catatan khusus ' + s.nama, saveLabel: 'Simpan catatan',
+    bodyHtml: `<p class="text-muted small"><i class="bi bi-lock" aria-hidden="true"></i> Hanya terlihat oleh guru di aplikasi ini. Tidak ikut berkas unduhan rekap. Ikut rapor siswa hanya bila Bapak/Ibu memilihnya saat mencetak.</p>
+      <label class="form-label" for="csIsi">Catatan</label>
+      <textarea class="form-control" id="csIsi" rows="4" maxlength="1000" placeholder="Contoh: Perlu pendampingan membaca soal cerita; duduk di depan; tugas dibuat lebih pendek.">${escapeHtml(s.catatan || '')}</textarea>`,
+    onSubmit: async (form, btn, m) => {
+      setBusy(btn, true);
+      try {
+        const catatan = el('csIsi').value.trim(), r = await callApi('saveCatatanSiswa', { id: s.id, catatan });
+        s.catatan = catatan; if (_catatanKelas[s.id]) _catatanKelas[s.id].catatan = catatan;
+        m.hide(); showToast(r && r.__antre ? 'Catatan disimpan di HP' : 'Catatan disimpan', s.nama, 'success');
+        if (state.current === 'kelasMapel') loadKelasDetail(); else ['tableAbsensi', 'tableKeaktifan', 'tableNilai'].forEach(c => { if (el(c)) tandaiCatatan(c); });
+      } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+}
+function openStatusSiswa(id) {
+  const s = findBy(state.siswaKelas, id); if (!s) return;
+  if (s.aktif === false) {
+    return confirmDialog({ title: `Aktifkan lagi ${s.nama}?`, message: 'Siswa kembali muncul di absensi, keaktifan, dan nilai kelas ini.', confirmLabel: 'Aktifkan', danger: false }).then(async ok => {
+      if (!ok) return;
+      try { await callApi('setStatusSiswa', { id: s.id, status: 'aktif' }); showToast('Siswa aktif lagi', s.nama, 'success'); loadKelasMapel(); } catch (e) { handleWriteError(e); }
+    });
+  }
+  openFormModal({
+    title: 'Nonaktifkan ' + s.nama, saveLabel: 'Nonaktifkan',
+    bodyHtml: `<p class="text-muted small">Siswa tidak muncul lagi di absensi, keaktifan, dan nilai. Riwayatnya tetap ada di rekap dan rapor, dan bisa diaktifkan lagi kapan saja.</p>
+      <label class="form-label" for="nsAlasan">Alasan</label>
+      <select class="form-select mb-2" id="nsPilih"><option>Pindah sekolah</option><option>Pindah kelas</option><option>Keluar / mengundurkan diri</option><option value="">Lainnya…</option></select>
+      <input class="form-control" id="nsAlasan" maxlength="80" value="Pindah sekolah" aria-describedby="nsHelp"><div class="form-text" id="nsHelp">Tampil di daftar siswa kelas.</div>`,
+    onSubmit: async (form, btn, m) => {
+      const alasan = el('nsAlasan').value.trim();
+      if (!alasan) { setFieldError(el('nsAlasan'), 'Tulis alasan singkat.'); return; }
+      setBusy(btn, true);
+      try { await callApi('setStatusSiswa', { id: s.id, status: 'nonaktif', alasan }); m.hide(); showToast('Siswa dinonaktifkan', `${s.nama} · ${alasan}`, 'success'); loadKelasMapel(); }
+      catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+  el('nsPilih').onchange = e => { el('nsAlasan').value = e.target.value; if (!e.target.value) el('nsAlasan').focus(); };
+}
+
+/* ---------- Rekap → tab Jurnal ---------- */
+function loadRekapJurnal() {
+  const box = el('tableRekap'); if (!state.pick.idKelas) return;
+  showLoading('tableRekap', 'list', 4);
+  callApi('getDaftarJurnal', rekapParams()).then(d => {
+    box.removeAttribute('aria-busy');
+    el('rekapExportCount').innerHTML = `Jurnal: <b>${formatAngka(d.jurnal.length)} pertemuan</b>`;
+    if (!d.jurnal.length) return showState('tableRekap', 'empty', { icon: 'bi-book', title: 'Belum ada jurnal di rentang ini', text: 'Jurnal ditulis di halaman Absensi, di bawah daftar siswa.', actionLabel: 'Buka Absensi', actionIcon: 'bi-clipboard-check', onAction: () => navigateTo('absensi') });
+    box.innerHTML = `<div class="table-card"><div class="table-responsive"><table class="table table-hover tbl-teks">
+      <thead><tr><th>Tanggal</th><th>Materi</th><th>Kegiatan</th><th>Catatan kelas</th><th>Siswa menonjol</th></tr></thead>
+      <tbody>${d.jurnal.map(j => `<tr><td class="cell-title" data-label="Tanggal"><span class="cell-main">${formatTglPanjang(j.tanggal)}</span></td>
+        <td data-label="Materi">${escapeHtml(j.materi)}</td><td data-label="Kegiatan">${escapeHtml(j.kegiatan || '–')}</td><td data-label="Catatan">${escapeHtml(j.catatan || '–')}</td>
+        <td data-label="Menonjol">${j.namaMenonjol.length ? j.namaMenonjol.map(n => `<span class="badge-st i">${escapeHtml(n)}</span>`).join(' ') : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }).catch(err => handleLoadError('tableRekap', err, loadRekapJurnal));
+}
+
+/* ---------- 1, 3, 4, 6) Pengaturan → Data & semester ---------- */
+function loadPemeliharaan() {
+  if (!el('pemeliharaanBody')) return;
+  if (!el('pemeliharaanBody').dataset.loaded) showLoading('pemeliharaanBody', 'form', 4);
+  callApi('getPemeliharaan', {}, { ttl: 5000 }).then(renderPemeliharaan).catch(err => handleLoadError('pemeliharaanBody', err, loadPemeliharaan));
+}
+function renderPemeliharaan(d) {
+  state.pemeliharaan = d;
+  const box = el('pemeliharaanBody'); box.dataset.loaded = '1'; box.removeAttribute('aria-busy');
+  box.innerHTML = `<div class="bento">
+    <div class="tile lg-6"><div class="panel-head"><div><h3 class="section-title">Cadangan database</h3><p class="panel-sub">Salinan lengkap di folder Drive "Cadangan". Disimpan ${CADANGAN_TAMPIL} terbaru.</p></div><span class="row-icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="cadOto" ${d.cadanganOtomatis ? 'checked' : ''}>
+        <label class="form-check-label" for="cadOto">Cadangan otomatis tiap Minggu ±21.00</label></div>
+      <p class="small text-muted mt-1 mb-3">${d.cadanganTerakhir ? 'Terakhir: ' + escapeHtml(d.cadanganTerakhir) : 'Belum pernah dicadangkan.'}${d.cadanganOtomatis && !d.pemicuTerpasang ? ' · <span class="text-danger">Pemicu belum terpasang, matikan lalu nyalakan lagi.</span>' : ''}</p>
+      <ul class="list-rows cad-list mb-3">${d.cadangan.slice(0, 4).map(c => `<li><span class="lr-icon"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i></span>
+        <div class="lr-main"><b>${escapeHtml(c.dibuat)}</b><small>${escapeHtml(c.nama.replace(/^Cadangan REKAPIN \S+ \S+ ?/, '') || 'cadangan')}</small></div>
+        <span class="cad-aksi"><a class="btn btn-secondary btn-sm" href="${escapeHtml(c.url)}" target="_blank" rel="noopener">Buka</a>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="pulihkan" data-id="${escapeHtml(c.id)}">Pulihkan</button></span></li>`).join('') || '<li class="text-muted small">Belum ada berkas cadangan.</li>'}</ul>
+      <div class="tile-foot"><button type="button" class="btn btn-primary" data-action="cadangkan"><i class="bi bi-cloud-arrow-down" aria-hidden="true"></i> Buat cadangan sekarang</button></div></div>
+    <div class="tile lg-6"><div class="panel-head"><div><h3 class="section-title">Tutup semester</h3><p class="panel-sub">Sekarang: <b>${escapeHtml(d.semester.nama)}</b> sejak ${formatTglPendek(d.semester.mulai)}</p></div><span class="row-icon purple" aria-hidden="true"><i class="bi bi-archive"></i></span></div>
+      <p class="small text-muted">Database disalin utuh ke folder "Arsip semester", lalu absensi, keaktifan, nilai, jurnal, remedial, dan jadwal dikosongkan. Kelas dan siswa aktif tetap ada.
+        Data sekarang: ${formatAngka(d.jumlah.absensi)} absensi · ${formatAngka(d.jumlah.nilai)} nilai · ${formatAngka(d.jumlah.jurnal)} jurnal.</p>
+      <div class="row g-3"><div class="col-md-7"><label class="form-label" for="tsNama">Semester baru</label><input class="form-control" id="tsNama" maxlength="80" value="${escapeHtml(d.usulan.nama)}"></div>
+        <div class="col-md-5"><label class="form-label" for="tsMulai">Mulai</label><input class="form-control" type="date" id="tsMulai" value="${escapeHtml(d.usulan.mulai)}"></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="tsKosong" ${d.usulan.tahunAjaranBaru ? 'checked' : ''}>
+          <label class="form-check-label" for="tsKosong">Tahun ajaran baru: kosongkan juga kelas dan siswa (impor ulang dari Excel)</label></div></div></div>
+      <div class="tile-foot"><button type="button" class="btn btn-danger" data-action="tutup-semester"><i class="bi bi-archive" aria-hidden="true"></i> Tutup semester…</button></div></div>
+    <div class="tile lg-6"><div class="panel-head"><div><h3 class="section-title">Segarkan data</h3><p class="panel-sub">Pakai setelah mengedit langsung di Google Sheets.</p></div><span class="row-icon green" aria-hidden="true"><i class="bi bi-arrow-clockwise"></i></span></div>
+      <p class="small text-muted">Aplikasi menyimpan salinan data agar cepat. Perubahan yang dibuat langsung di Google Sheets baru terlihat setelah tombol ini ditekan (atau otomatis paling lama 1 jam).</p>
+      <div class="tile-foot"><button type="button" class="btn btn-secondary" data-action="segarkan-data"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Segarkan data sekarang</button></div></div>
+    <div class="tile lg-6"><div class="panel-head"><div><h3 class="section-title">Uji impor dan unduh</h3><p class="panel-sub">Memastikan layanan Google untuk Excel dan PDF siap.</p></div><span class="row-icon yellow" aria-hidden="true"><i class="bi bi-clipboard2-pulse"></i></span></div>
+      <div id="ujiHasil"><p class="small text-muted">Membuat berkas uji kecil, mengunduhnya sebagai Excel dan PDF, lalu membacanya kembali. Berkas uji langsung dibuang. ±20 detik.</p></div>
+      <div class="tile-foot"><button type="button" class="btn btn-secondary" data-action="uji-layanan"><i class="bi bi-play-circle" aria-hidden="true"></i> Jalankan uji</button></div></div>
+    ${d.arsip.length ? `<div class="tile"><div class="panel-head"><h3 class="section-title">Arsip semester</h3></div><ul class="list-rows">${d.arsip.map(a => `<li><span class="lr-icon"><i class="bi bi-archive" aria-hidden="true"></i></span>
+      <div class="lr-main"><b>${escapeHtml(a.semester)}</b><small>${formatTglPendek(a.dari)} – ${formatTglPendek(a.sampai)} · diarsipkan ${escapeHtml(String(a.dibuat).slice(0, 10))}</small></div>
+      <a class="btn btn-secondary btn-sm" href="${escapeHtml(a.url)}" target="_blank" rel="noopener">Buka di Sheets</a></li>`).join('')}</ul></div>` : ''}
+  </div>`;
+  el('cadOto').onchange = async e => {
+    const aktif = e.target.checked;
+    try { await callApi('aturCadanganOtomatis', { aktif }); showToast(aktif ? 'Cadangan otomatis aktif' : 'Cadangan otomatis mati', aktif ? 'Tiap Minggu ±21.00' : '', 'success'); loadPemeliharaan(); }
+    catch (err) { e.target.checked = !aktif; handleWriteError(err); }
+  };
+}
+const CADANGAN_TAMPIL = 8;
+async function jalankanUjiLayanan(btn) {
+  setBusy(btn, true); showLoading('ujiHasil', 'list', 3);
+  try {
+    const r = await callApi('ujiLayanan', {}, { batasMs: 120000 });
+    el('ujiHasil').removeAttribute('aria-busy');
+    el('ujiHasil').innerHTML = `<ul class="uji-list">${r.langkah.map(l => `<li class="${l.ok ? 'ok' : 'bad'}"><i class="bi ${l.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'}" aria-hidden="true"></i><span><b>${escapeHtml(l.nama)}</b><small>${escapeHtml(l.pesan)} · ${(l.ms / 1000).toFixed(1)} dtk</small></span></li>`).join('')}</ul>`;
+    showToast(r.semuaOk ? 'Impor dan unduh siap dipakai' : 'Ada langkah yang gagal', r.semuaOk ? 'Semua langkah berhasil.' : 'Baca pesan bertanda merah.', r.semuaOk ? 'success' : 'danger');
+  } catch (e) { handleLoadError('ujiHasil', e, () => jalankanUjiLayanan(btn)); } finally { setBusy(btn, false); }
+}
+async function tutupSemesterUI() {
+  const d = state.pemeliharaan, nama = el('tsNama').value.trim(), mulai = el('tsMulai').value, kosong = el('tsKosong').checked;
+  if (!nama || !mulai) return showToast('Lengkapi semester baru', 'Isi nama dan tanggal mulai.', 'warning');
+  let token = null;
+  openFormModal({
+    title: 'Tutup ' + d.semester.nama + '?', saveLabel: 'Tutup semester',
+    bodyHtml: `<div class="info-note warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p class="mb-0">Absensi, keaktifan, nilai, jurnal, remedial, dan jadwal semester ini dikosongkan dari aplikasi${kosong ? ', <b>termasuk semua kelas dan siswa</b>' : ''}. Salinan lengkapnya disimpan di folder Drive "Arsip semester" dan cadangan dibuat lebih dulu.</p></div>
+      <p class="mt-3 mb-2">Semester baru: <b>${escapeHtml(nama)}</b>, mulai ${formatTglPanjang(mulai)}.</p>
+      <label class="form-label" for="tsKonf">Ketik <b>${escapeHtml(d.semester.nama)}</b> untuk melanjutkan</label>
+      <input class="form-control" id="tsKonf" autocomplete="off">`,
+    onSubmit: async (form, btn, m) => {
+      if (el('tsKonf').value.trim().toLowerCase() !== d.semester.nama.trim().toLowerCase()) { setFieldError(el('tsKonf'), 'Nama semester belum sama.'); return; }
+      setBusy(btn, true);
+      try {
+        await callApi('buatCadangan', {}, { batasMs: 120000 });
+        const r = await callApi('tutupSemester', { semesterBaru: nama, mulaiBaru: mulai, kosongkanKelas: kosong, konfirmasi: el('tsKonf').value.trim() }, { batasMs: 180000 });
+        m.hide(); Data.hapusSemua();
+        showToast('Semester ditutup', `${r.arsip.nama} tersimpan. Sekarang ${r.semesterBaru}. Unggah jadwal semester baru.`, 'success');
+        state.setTab = 'jadwal'; navigateTo('pengaturan', { force: true }); loadSettings();
+        const c = await callApi('getAllConfig'); applyConfig(c);
+      } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+}
+async function pulihkanUI(id) {
+  const c = (state.pemeliharaan.cadangan || []).find(x => x.id === id); if (!c) return;
+  openFormModal({
+    title: 'Pulihkan dari cadangan?', saveLabel: 'Pulihkan',
+    bodyHtml: `<p>Data aplikasi diganti dengan isi cadangan <b>${escapeHtml(c.dibuat)}</b>. Database sekarang dicadangkan dulu dan tidak dihapus.</p>
+      <label class="form-label" for="pkKonf">Ketik <b>PULIHKAN</b> untuk melanjutkan</label><input class="form-control" id="pkKonf" autocomplete="off">`,
+    onSubmit: async (form, btn, m) => {
+      setBusy(btn, true);
+      try { const r = await callApi('pulihkanCadangan', { id, konfirmasi: el('pkKonf').value.trim() }, { batasMs: 120000 }); m.hide(); Data.hapusSemua(); showToast('Data dipulihkan', r.dipulihkan, 'success'); navigateTo('dashboard', { force: true }); }
+      catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+    }
+  });
+}
+
+/* ---------- Aksi baru ---------- */
+Object.assign(ACTIONS, {
+  'outbox': () => Outbox.kirim(true),
+  'goto-jadwal': () => { state.setTab = 'jadwal'; navigateTo('pengaturan'); },
+  'buka-slot': b => { state.pick.idKelas = b.dataset.kelas; state.pick.idMapel = b.dataset.mapel; state.pickManual = ''; navigateTo('absensi'); },
+  'pakai-jadwal': b => { state.pickManual = ''; ({ abs: loadAbsensi, akt: loadKeaktifan, nil: () => loadNilai() })[b.dataset.prefix](); },
+  'templat-jadwal': () => unduhTeks(TEMPLAT_JADWAL, 'templat-jadwal-mengajar.csv'),
+  'unggah-jadwal': () => openUnggahJadwal(),
+  'add-jadwal': () => openJadwalForm(),
+  'edit-jadwal': b => openJadwalForm(findBy(state.jadwal.baris, b.dataset.id)),
+  'delete-jadwal': async b => {
+    const j = findBy(state.jadwal.baris, b.dataset.id);
+    if (!await confirmDialog({ title: `Hapus jadwal ${j.namaKelas} ${NAMA_HARI_JADWAL[j.hari]} ${jamTampil(j.jamMulai)}?`, message: 'Data absensi dan nilai tidak ikut terhapus.', confirmLabel: 'Hapus jadwal' })) return;
+    try { await callApi('deleteJadwalBaris', { id: j.id }, { sesudah: [['getJadwal', {}]] }); showToast('Jadwal dihapus', '', 'success'); loadJadwalSet(); } catch (e) { handleWriteError(e); }
+  },
+  'jurnal-siswa': b => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); on ? state.jurnalPilih.add(b.dataset.id) : state.jurnalPilih.delete(b.dataset.id); },
+  'jurnal-simpan': b => simpanJurnal(b),
+  'jurnal-hapus': async () => {
+    if (!await confirmDialog({ title: 'Hapus jurnal pertemuan ini?', message: formatTglPanjang(absKey().tanggal), confirmLabel: 'Hapus jurnal' })) return;
+    try { await callApi('deleteJurnal', absKey()); showToast('Jurnal dihapus', '', 'success'); loadJurnal(); } catch (e) { handleWriteError(e); }
+  },
+  'panggil-acak': () => openPemanggilAcak(),
+  'rem-filter': b => { state.remFilter = b.dataset.f; renderRemedial(state.remedial); },
+  'rem-catat': b => openRemedialForm(findBy(state.remedial.siswa, b.dataset.id), b.dataset.jenis),
+  'rapor': b => openRapor(b.dataset.id, state.pick.idMapel),
+  'rapor-cetak': cetakRapor,
+  'catatan-siswa': b => openCatatanSiswa(b.dataset.id),
+  'status-siswa': b => openStatusSiswa(b.dataset.id),
+  'cadangkan': async b => { setBusy(b, true); try { const r = await callApi('buatCadangan', {}, { batasMs: 120000 }); showToast('Cadangan dibuat', r.nama, 'success'); loadPemeliharaan(); } catch (e) { handleWriteError(e); } finally { setBusy(b, false); } },
+  'pulihkan': b => pulihkanUI(b.dataset.id),
+  'tutup-semester': () => tutupSemesterUI(),
+  'segarkan-data': async b => { setBusy(b, true); try { await callApi('segarkanData'); Data.hapusSemua(); showToast('Data disegarkan', 'Perubahan di Google Sheets sudah terbaca.', 'success'); } catch (e) { handleWriteError(e); } finally { setBusy(b, false); } },
+  'uji-layanan': b => jalankanUjiLayanan(b)
+});
+// Dashboard: tombol "Lihat" siswa perlu perhatian membuka rapor bila id tersedia
+{
+  const lihatLama = ACTIONS['lihat-siswa'];
+  ACTIONS['lihat-siswa'] = b => { const ph = ((state.dashData || {}).perhatian || []).find(p => p.nama === b.dataset.nama); if (ph && ph.idSiswa) openRapor(ph.idSiswa); else lihatLama(b); };
+}

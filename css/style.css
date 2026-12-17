@@ -1621,3 +1621,60 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
 .contoh-tile { grid-column: 1 / -1; border: 1px dashed rgba(var(--accent-2-rgb), .45); }
 .contoh-tile.is-on { border-style: solid; background-image: linear-gradient(135deg, rgba(var(--accent-2-rgb), .10), transparent 60%); }
 .badge-contoh { vertical-align: middle; margin-left: 4px; font-size: var(--fs-xs); }
+
+/* ══ v1.4 Kolom tugas & penyesuaian kelas ══ */
+.nilai-bar { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+@media (min-width: 992px) { .nilai-bar { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; } }
+.nb-head, .nb-adj { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-start; justify-content: space-between; }
+.nb-head > div, .nb-adj > div { flex: 1 1 220px; min-width: 0; }
+.nb-adj { padding-top: var(--space-4); border-top: 1px dashed var(--border-color); }
+@media (min-width: 992px) { .nb-adj { padding: 0 0 0 var(--space-4); border-top: 0; border-left: 1px dashed var(--border-color); } }
+.tugas-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.tugas-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; max-width: 100%; padding: 6px 12px 6px 6px; border: 1px solid var(--border-color);
+  border-radius: 999px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left;
+  transition: border-color var(--dur-2), background-color var(--dur-2), transform var(--dur-2) var(--ease-spring); }
+.tugas-chip:hover { border-color: rgba(var(--accent-2-rgb), .5); background: var(--bg-card); }
+.tugas-chip:active { transform: scale(.97); }
+.tugas-chip b { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: var(--fs-xs); }
+[data-theme="dark"] .tugas-chip b { color: var(--bg-card); background: var(--info); }
+.tugas-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; font-weight: 600; }
+.tugas-chip small { color: var(--text-secondary); font-size: var(--fs-xs); white-space: nowrap; }
+.adj-val.up { color: var(--success); } .adj-val.down { color: var(--danger); }
+.th-tugas { min-width: 72px; }
+.tbl-nilai.has-tugas .score-input { max-width: 84px; min-width: 64px; padding-inline: 6px; }
+.rata-tugas { font-weight: 700; font-variant-numeric: tabular-nums; }
+.belum-btn { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; min-height: 32px; padding: 2px 10px; border: 0; border-radius: 999px;
+  background: var(--st-a-soft); color: var(--st-a-text); font: inherit; font-size: var(--fs-xs); font-weight: 700; cursor: pointer; }
+.belum-btn[hidden] { display: none; }
+.tbl-nilai .cell-title .belum-btn { display: inline-flex; }
+.tbl-nilai .cell-title .belum-btn[hidden] { display: none; }
+.belum-list, .riwayat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.belum-list li { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.belum-list b { display: block; } .belum-list small { display: block; color: var(--text-secondary); font-size: var(--fs-xs); }
+.tugas-kode { flex: none; display: inline-grid; place-items: center; min-width: 36px; height: 36px; border-radius: 12px; background: var(--st-a-soft); color: var(--st-a-text); font-weight: 800; font-size: var(--fs-xs); }
+.riwayat-list li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; font-size: var(--fs-sm); }
+.riwayat-list small { margin-left: auto; color: var(--text-secondary); font-size: var(--fs-xs); }
+.sub-title { font-size: var(--fs-sm); font-weight: 700; margin-bottom: var(--space-2); }
+.stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: var(--space-2); }
+.stepper .btn { padding: 0; min-height: 44px; font-size: 1.2rem; font-weight: 700; }
+.stepper input { font-size: var(--fs-md); font-weight: 700; }
+.grade-pill.adj { background: var(--pastel-purple); color: var(--pastel-purple-text); }
+@media (min-width: 768px) and (max-width: 1199.98px) { .tbl-nilai.has-tugas .score-input { max-width: 72px; } }
+@media (min-width: 992px) { .nilai-bar { align-items: stretch; } }
+.belum-btn { min-height: 40px; }
+/* Tabel nilai berkolom tugas: tablet & laptop kecil tampil sebagai kartu (tanpa geser samping) */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .tbl-nilai.has-tugas thead { display: none; }
+  .tbl-nilai.has-tugas, .tbl-nilai.has-tugas tbody, .tbl-nilai.has-tugas tr { display: block; width: 100%; }
+  .tbl-nilai.has-tugas tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tbl-nilai.has-tugas tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-color); }
+  .tbl-nilai.has-tugas tr:nth-child(odd) { border-right: 1px solid var(--border-color); }
+  .tbl-nilai.has-tugas td { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-1) 0; border: 0; width: 100%; }
+  .tbl-nilai.has-tugas td::before { content: attr(data-label); color: var(--text-secondary); font-weight: 500; }
+  .tbl-nilai.has-tugas td.cell-title { display: block; padding-bottom: var(--space-2); }
+  .tbl-nilai.has-tugas td.cell-title::before, .tbl-nilai.has-tugas td.no-col { content: none; display: none; }
+}
+/* Banyak kolom tugas di laptop: nama siswa tetap terlihat saat digeser */
+@media (min-width: 1200px) {
+  .tbl-nilai.has-tugas th:nth-child(2), .tbl-nilai.has-tugas td.cell-title { position: sticky; left: 0; z-index: 1; background: var(--bg-card); }
+}

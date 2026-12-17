@@ -1594,3 +1594,30 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
   .tbl-siswa td { border: 0 !important; }
   .tbl-siswa td.text-end { grid-column: 1 / -1; padding-top: 0; }
 }
+
+/* ══ v1.3.1 Sidebar: label muncul SETELAH sidebar selesai melebar (tidak terpotong / tumpang tindih),
+      jeda buka dipersingkat 420 → 120 ms, saat menutup label hilang dulu baru sidebar menyempit ══ */
+@media (min-width: 992px) {
+  .sidebar { --sb-tunda: 120ms; transition: width var(--dur-3) var(--ease-out) 90ms, box-shadow var(--dur-3) var(--ease-out); }
+  html:not(.sidebar-pinned) .sidebar:hover,
+  html:not(.sidebar-pinned) .sidebar:has(:focus-visible) { transition-delay: var(--sb-tunda), 0ms; }
+  .sidebar .nav-link, .sidebar .btn-side, .sidebar .sidebar-header, #semesterLabel { overflow: hidden; }
+  /* menutup: label pudar cepat tanpa jeda */
+  html:not(.sidebar-pinned) .sidebar .hide-mini { transition: opacity 90ms linear, visibility 0s linear 90ms; }
+  /* membuka: label menunggu sidebar hampir penuh */
+  html:not(.sidebar-pinned) .sidebar:hover .hide-mini,
+  html:not(.sidebar-pinned) .sidebar:has(:focus-visible) .hide-mini {
+    transition: opacity var(--dur-2) var(--ease-out) calc(var(--sb-tunda) + 240ms), visibility 0s linear calc(var(--sb-tunda) + 240ms);
+  }
+  /* tooltip ikon tidak perlu lagi: sidebar melebar hampir seketika */
+  html:not(.sidebar-pinned) .sidebar [data-tip]:hover::after,
+  html:not(.sidebar-pinned) .sidebar [data-tip]:focus-visible::after { content: none; display: none; }
+}
+@media (prefers-reduced-motion: reduce) and (min-width: 992px) {
+  html:not(.sidebar-pinned) .sidebar .hide-mini,
+  html:not(.sidebar-pinned) .sidebar:hover .hide-mini { transition: none; }
+}
+/* v1.3.1 data contoh */
+.contoh-tile { grid-column: 1 / -1; border: 1px dashed rgba(var(--accent-2-rgb), .45); }
+.contoh-tile.is-on { border-style: solid; background-image: linear-gradient(135deg, rgba(var(--accent-2-rgb), .10), transparent 60%); }
+.badge-contoh { vertical-align: middle; margin-left: 4px; font-size: var(--fs-xs); }

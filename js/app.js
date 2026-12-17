@@ -11,13 +11,13 @@ function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t =
 // ════════════════════════════════════════════════════════
 // BAGIAN 0: TRANSPORT — Jalur B (fetch POST text/plain → GAS /exec)
 // ════════════════════════════════════════════════════════
-const APP_VERSI = '1.3.0';
+const APP_VERSI = '1.3.1';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.GAS_API_URL || /GANTI|XXXX/.test(CFG.GAS_API_URL);
 const USE_HASH = true;
 /** Aksi baca: boleh diulang otomatis, digabung dalam batch, dan di-cache SWR. */
 const BACA = new Set(['getAllConfig', 'getDashboardData', 'getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getPengaturan', 'getRekap',
-  'getJurnal', 'getDaftarJurnal', 'getJadwal', 'getRemedial', 'getRaporSiswa', 'getPemeliharaan']);
+  'getJurnal', 'getDaftarJurnal', 'getJadwal', 'getRemedial', 'getRaporSiswa', 'getPemeliharaan', 'getDataContoh']);
 const jeda = ms => new Promise(ok => setTimeout(ok, ms));
 
 class ApiError extends Error { constructor(code, message) { super(message || 'Terjadi kesalahan.'); this.code = code || 'SERVER'; } }
@@ -355,6 +355,11 @@ Object.assign(MOCK, {
   pulihkanCadangan: p => { if (p.konfirmasi !== 'PULIHKAN') throw apiError('Ketik PULIHKAN untuk melanjutkan.', 'VALIDATION'); return { dipulihkan: 'cadangan', url: '#' }; },
   tutupSemester: p => { if (String(p.konfirmasi).toLowerCase() !== 'semester genap 2025/2026') throw apiError('Ketik nama semester yang ditutup persis: Semester Genap 2025/2026', 'VALIDATION'); return { arsip: { nama: 'Arsip REKAPIN — Semester Genap 2025/2026', url: '#' }, semesterBaru: p.semesterBaru, mulai: p.mulaiBaru, dihapus: {} }; },
   segarkanData: () => ({ segar: true }),
+  getDataContoh: () => mockDb.contoh ? { ada: true, idKelas: 'kc', idMapel: 'm1', namaKelas: 'Kelas Contoh', jumlahSiswa: 30 } : { ada: false },
+  buatDataContoh: () => { if (mockDb.contoh) throw apiError('Data contoh sudah ada. Hapus dulu bila ingin membuat ulang.', 'CONFLICT');
+    mockDb.contoh = true; mockDb.kelas.push({ id: 'kc', nama: 'Kelas Contoh', idMapel: 'm1', namaMapel: 'Matematika', jumlahSiswa: 30, contoh: true });
+    return { idKelas: 'kc', idMapel: 'm1', namaKelas: 'Kelas Contoh', jumlahSiswa: 30, pertemuan: 10 }; },
+  hapusDataContoh: () => { mockDb.contoh = false; mockDb.kelas = mockDb.kelas.filter(k => k.id !== 'kc'); return { dihapus: true, namaKelas: 'Kelas Contoh' }; },
   ujiLayanan: () => ({ semuaOk: true, waktu: isoHari(0), langkah: [['Membuka database', 'Database — REKAPIN'], ['Folder Ekspor dan Impor', 'Ada'], ['Membuat spreadsheet sementara', 'Dibuat'], ['Unduh Excel (.xlsx)', '6 KB'], ['Unduh PDF', '18 KB'], ['Impor Excel (layanan Drive)', 'NISN terbaca: 0012345678']].map(([nama, pesan], i) => ({ nama, ok: true, pesan, ms: 400 + i * 350 })) })
 });
 {
@@ -875,7 +880,8 @@ function renderDashboard(data) {
     clearEls('dashTrend', 'dashTuntas', 'dashPerhatian', 'dashStats');
     el('dashHeroBody').innerHTML = `<h2 class="hero-title">Mulai dengan menambahkan kelas</h2>
       <p class="mb-0 mt-1 small" style="opacity:.9">Setelah kelas dan siswa ada, absensi, keaktifan, dan nilai bisa diisi dari sini.</p>
-      <div class="hero-actions"><a class="btn btn-white" href="#/kelasMapel" data-section="kelasMapel"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</a></div>
+      <div class="hero-actions"><a class="btn btn-white" href="#/kelasMapel" data-section="kelasMapel"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</a>
+        <button type="button" class="btn btn-glass" data-action="buat-contoh"><i class="bi bi-magic" aria-hidden="true"></i> Coba dengan data contoh</button></div>
       <div class="hero-foot"><div class="hero-metrics">
         <div><b>1</b><span>Tambah kelas</span></div><div><b>2</b><span>Impor siswa</span></div><div><b>3</b><span>Isi absensi</span></div>
       </div></div>`;
@@ -1070,7 +1076,7 @@ function renderKelasTable() {
   box.innerHTML = `<div class="table-card"><div class="table-responsive"><table class="table table-hover">
     <thead><tr><th class="th-upper">Nama kelas</th><th class="th-upper">Mata pelajaran</th><th class="th-upper num">Jumlah siswa</th><th class="th-upper text-end">Aksi</th></tr></thead>
     <tbody>${view.map(k => `<tr class="row-click ${k.id === state.selectedKelas ? 'is-selected' : ''}" data-action="pilih-kelas" data-id="${escapeHtml(k.id)}" tabindex="0" aria-selected="${k.id === state.selectedKelas}">
-      <td data-label="Kelas" class="cell-title"><span class="cell-main">${escapeHtml(k.nama)}</span></td>
+      <td data-label="Kelas" class="cell-title"><span class="cell-main">${escapeHtml(k.nama)}${k.contoh ? ' <span class="badge-st i badge-contoh">Contoh</span>' : ''}</span></td>
       <td data-label="Mapel">${escapeHtml(k.namaMapel || '–')}</td>
       <td data-label="Siswa" class="num">${formatAngka(k.jumlahSiswa)}</td>
       <td data-label=""><div class="row-actions">
@@ -2725,12 +2731,22 @@ function loadRekapJurnal() {
 function loadPemeliharaan() {
   if (!el('pemeliharaanBody')) return;
   if (!el('pemeliharaanBody').dataset.loaded) showLoading('pemeliharaanBody', 'form', 4);
-  callApi('getPemeliharaan', {}, { ttl: 5000 }).then(renderPemeliharaan).catch(err => handleLoadError('pemeliharaanBody', err, loadPemeliharaan));
+  Promise.all([callApi('getPemeliharaan', {}, { ttl: 5000 }), callApi('getDataContoh').catch(() => ({ ada: false }))])
+    .then(([d, c]) => { d.contoh = c; renderPemeliharaan(d); }).catch(err => handleLoadError('pemeliharaanBody', err, loadPemeliharaan));
 }
 function renderPemeliharaan(d) {
   state.pemeliharaan = d;
   const box = el('pemeliharaanBody'); box.dataset.loaded = '1'; box.removeAttribute('aria-busy');
+  const c = d.contoh || { ada: false };
   box.innerHTML = `<div class="bento">
+    <div class="tile contoh-tile${c.ada ? ' is-on' : ''}"><div class="panel-head"><div><h3 class="section-title">Data contoh untuk latihan</h3>
+      <p class="panel-sub">${c.ada ? `<b>${escapeHtml(c.namaKelas)}</b> · ${formatAngka(c.jumlahSiswa)} siswa · bisa diubah seperti data biasa` : '1 kelas berisi 30 siswa, lengkap dengan absensi S/I/A, keaktifan, nilai, remedial, dan jurnal.'}</p></div>
+      <span class="row-icon purple" aria-hidden="true"><i class="bi bi-magic"></i></span></div>
+      <p class="small text-muted mb-3">${c.ada ? 'Pakai untuk mencoba fitur atau menjelaskan aturan penilaian kepada siswa di depan kelas. Bila sudah selesai, hapus sekaligus: data kelas lain tidak tersentuh.' : 'Cocok untuk berlatih dan untuk menjelaskan cara penilaian kepada siswa sebelum memakai data asli. Bisa dihapus sekaligus kapan saja.'}</p>
+      <div class="tile-foot d-flex flex-wrap gap-2">${c.ada
+        ? `<button type="button" class="btn btn-secondary" data-action="buka-contoh" data-kelas="${escapeHtml(c.idKelas)}" data-mapel="${escapeHtml(c.idMapel)}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Buka kelas contoh</button>
+           <button type="button" class="btn btn-danger" data-action="hapus-contoh"><i class="bi bi-trash" aria-hidden="true"></i> Hapus semua data contoh</button>`
+        : `<button type="button" class="btn btn-primary" data-action="buat-contoh"><i class="bi bi-magic" aria-hidden="true"></i> Buat data contoh</button>`}</div></div>
     <div class="tile lg-6"><div class="panel-head"><div><h3 class="section-title">Cadangan database</h3><p class="panel-sub">Salinan lengkap di folder Drive "Cadangan". Disimpan ${CADANGAN_TAMPIL} terbaru.</p></div><span class="row-icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span></div>
       <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="cadOto" ${d.cadanganOtomatis ? 'checked' : ''}>
         <label class="form-check-label" for="cadOto">Cadangan otomatis tiap Minggu ±21.00</label></div>
@@ -2812,6 +2828,40 @@ async function pulihkanUI(id) {
   });
 }
 
+/* ---------- v1.3.1 Data contoh ---------- */
+async function buatContohUI(btn) {
+  const km = await ensurePilihan().catch(() => ({ kelas: [], mapel: [] }));
+  const lanjut = async (idMapel, tombol, m) => {
+    setBusy(tombol, true);
+    try {
+      const r = await callApi('buatDataContoh', { idMapel }, { batasMs: 120000 });
+      if (m) m.hide();
+      showToast('Data contoh siap', `${r.namaKelas} · ${r.jumlahSiswa} siswa · ${r.pertemuan} pertemuan`, 'success');
+      state.pick.idKelas = r.idKelas; state.pick.idMapel = r.idMapel; state.pickManual = isoToday() + '|23:59';
+      await ensurePilihan();
+      if (state.current === 'pengaturan') loadPemeliharaan(); else navigateTo('rekap', { force: true });
+    } catch (e) { handleWriteError(e); } finally { setBusy(tombol, false); }
+  };
+  if (km.mapel.length <= 1) return lanjut(km.mapel[0] ? km.mapel[0].id : '', btn);
+  openFormModal({
+    title: 'Buat data contoh', saveLabel: 'Buat data contoh',
+    bodyHtml: `<p class="text-muted small">Dibuat 1 kelas "Kelas Contoh" berisi 30 siswa beserta absensi, keaktifan, nilai, remedial, dan jurnal. Semuanya bisa dihapus sekaligus nanti.</p>
+      <label class="form-label" for="dcMapel">Mata pelajaran</label>
+      <select class="form-select" id="dcMapel">${km.mapel.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.nama)}</option>`).join('')}</select>`,
+    onSubmit: (form, b, m) => lanjut(el('dcMapel').value, b, m)
+  });
+}
+async function hapusContohUI(btn) {
+  if (!await confirmDialog({ title: 'Hapus semua data contoh?', message: 'Kelas contoh beserta siswa, absensi, keaktifan, nilai, remedial, dan jurnalnya dihapus. Kelas dan data asli tidak tersentuh.', confirmLabel: 'Hapus data contoh' })) return;
+  setBusy(btn, true);
+  try {
+    const r = await callApi('hapusDataContoh', {}, { batasMs: 120000 });
+    showToast('Data contoh dihapus', r.namaKelas || '', 'success');
+    state.pick.idKelas = ''; state.pick.idMapel = ''; state.pickManual = '';
+    await ensurePilihan(); loadPemeliharaan();
+  } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
+}
+
 /* ---------- Aksi baru ---------- */
 Object.assign(ACTIONS, {
   'outbox': () => Outbox.kirim(true),
@@ -2844,7 +2894,10 @@ Object.assign(ACTIONS, {
   'pulihkan': b => pulihkanUI(b.dataset.id),
   'tutup-semester': () => tutupSemesterUI(),
   'segarkan-data': async b => { setBusy(b, true); try { await callApi('segarkanData'); Data.hapusSemua(); showToast('Data disegarkan', 'Perubahan di Google Sheets sudah terbaca.', 'success'); } catch (e) { handleWriteError(e); } finally { setBusy(b, false); } },
-  'uji-layanan': b => jalankanUjiLayanan(b)
+  'uji-layanan': b => jalankanUjiLayanan(b),
+  'buat-contoh': b => buatContohUI(b),
+  'hapus-contoh': b => hapusContohUI(b),
+  'buka-contoh': b => { state.pick.idKelas = b.dataset.kelas; state.pick.idMapel = b.dataset.mapel; state.pickManual = isoToday() + '|23:59'; navigateTo('rekap'); }
 });
 // Dashboard: tombol "Lihat" siswa perlu perhatian membuka rapor bila id tersedia
 {

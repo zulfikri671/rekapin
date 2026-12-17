@@ -25,17 +25,18 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <!-- Pustaka di-host sendiri (tanpa CDN): cepat, bisa dibuka offline sebagai PWA -->
   <link rel="preload" href="./vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link href="./vendor/bootstrap.min.css?v=1.0.0" rel="stylesheet">
-  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.0.0" rel="stylesheet">
-  <link href="./css/style.css?v=1.0.0" rel="stylesheet">
+  <link href="./vendor/bootstrap.min.css?v=1.1.0" rel="stylesheet">
+  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.1.0" rel="stylesheet">
+  <link href="./css/style.css?v=1.1.0" rel="stylesheet">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke konten</a>
 
   <div class="load-bar" id="loadBar" aria-hidden="true"></div>
   <div id="loadingOverlay" class="loading-overlay" role="status">
-    <div class="spinner-border" aria-hidden="true"></div>
-    <p class="mb-0">Memuat REKAPIN…</p>
+    <div class="boot-logo" aria-hidden="true"><img src="./img/logo.png" alt="" width="56" height="70"></div>
+    <div class="boot-bar" aria-hidden="true"></div>
+    <p class="mb-0 small">Menyiapkan REKAPIN…</p>
   </div>
 
   <!-- ═══ LOGIN PIN ═══ -->
@@ -120,55 +121,59 @@
 
     <!-- ─── W-01 DASHBOARD ─── -->
     <section id="section-dashboard" class="content-section active" aria-label="Dashboard">
-      <p class="greeting" id="dashGreeting">&nbsp;</p>
-      <div id="dashStats" class="mb-4"></div>
-      <div class="row g-4 mb-4">
-        <div class="col-lg-7">
-          <div class="panel h-100 mb-0">
-            <div class="panel-head">
-              <div><h2 class="section-title">Tren Kehadiran 7 Hari</h2><p class="panel-sub">Persentase kehadiran harian seluruh kelas</p></div>
-              <span class="legend-dot" style="--sw: var(--chart-1)">Hadir (%)</span>
-            </div>
-            <div id="dashTrend"></div>
-          </div>
+      <div class="bento">
+        <!-- Kartu utama: apa yang harus dikerjakan hari ini -->
+        <div class="tile--hero lg-8" id="dashHero" data-reveal>
+          <span class="hero-date" id="dashHeroDate"><i class="bi bi-calendar3" aria-hidden="true"></i><span>&nbsp;</span></span>
+          <p class="greeting" id="dashGreeting">&nbsp;</p>
+          <div id="dashHeroBody" class="d-flex flex-column flex-grow-1"></div>
         </div>
-        <div class="col-lg-5">
-          <div class="panel h-100 mb-0">
-            <div class="panel-head"><div><h2 class="section-title">Nilai Tuntas vs Katrol</h2><p class="panel-sub" id="dashTuntasSub">Distribusi ketuntasan nilai akhir siswa</p></div></div>
-            <div id="dashTuntas"></div>
-          </div>
+        <div class="tile lg-4 m-late" data-reveal>
+          <div class="panel-head"><div><h2 class="section-title">Agenda</h2><p class="panel-sub">Jadwal terdekat</p></div><a href="#" data-action="goto-agenda">Lihat semua</a></div>
+          <div id="dashAgenda"></div>
         </div>
-      </div>
-      <div class="row g-4">
-        <div class="col-lg-6">
-          <div class="panel h-100 mb-0">
-            <div class="panel-head"><h2 class="section-title">Agenda</h2><a href="#" data-action="goto-agenda">Lihat semua</a></div>
-            <div id="dashAgenda"></div>
+        <div id="dashStats" data-reveal></div>
+        <div class="tile lg-8" data-reveal>
+          <div class="panel-head">
+            <div><h2 class="section-title">Tren Kehadiran 7 Hari</h2><p class="panel-sub">Persentase kehadiran harian seluruh kelas</p></div>
+            <span class="legend-dot" style="--sw: var(--chart-1)">Hadir (%)</span>
           </div>
+          <div id="dashTrend"></div>
         </div>
-        <div class="col-lg-6">
-          <div class="panel h-100 mb-0">
-            <div class="panel-head"><h2 class="section-title">Siswa Perlu Perhatian</h2><span class="text-muted small" id="dashPerhatianCount"></span></div>
-            <div id="dashPerhatian"></div>
-          </div>
+        <div class="tile lg-4" data-reveal>
+          <div class="panel-head"><div><h2 class="section-title">Nilai Tuntas vs Katrol</h2><p class="panel-sub" id="dashTuntasSub">Distribusi ketuntasan nilai akhir siswa</p></div></div>
+          <div id="dashTuntas"></div>
+        </div>
+        <div class="tile tile--flush lg-8" data-reveal>
+          <div class="panel-head"><div><h2 class="section-title">Siswa Perlu Perhatian</h2><p class="panel-sub">Alpa berulang atau nilai asli di bawah KKM</p></div><span class="badge-st neutral" id="dashPerhatianCount" hidden></span></div>
+          <div id="dashPerhatian"></div>
+        </div>
+        <div class="tile tile--flush lg-4" data-reveal>
+          <div class="panel-head"><div><h2 class="section-title">Pintasan</h2><p class="panel-sub">Menu yang sering dibuka</p></div></div>
+          <nav class="list" aria-label="Pintasan">
+            <a class="list-row is-clickable" href="#/kelasMapel" data-section="kelasMapel"><span class="row-icon" aria-hidden="true"><i class="bi bi-mortarboard"></i></span><span class="grow"><b>Kelas &amp; Mapel</b><small>Tambah kelas, impor siswa</small></span><i class="bi bi-chevron-right chev" aria-hidden="true"></i></a>
+            <a class="list-row is-clickable" href="#/rekap" data-section="rekap"><span class="row-icon green" aria-hidden="true"><i class="bi bi-file-earmark-bar-graph"></i></span><span class="grow"><b>Rekap &amp; Laporan</b><small>Unduh Excel atau PDF</small></span><i class="bi bi-chevron-right chev" aria-hidden="true"></i></a>
+            <a class="list-row is-clickable" href="#/pengaturan" data-section="pengaturan"><span class="row-icon purple" aria-hidden="true"><i class="bi bi-sliders"></i></span><span class="grow"><b>Bobot &amp; rumus katrol</b><small>Pengaturan global dan per kelas</small></span><i class="bi bi-chevron-right chev" aria-hidden="true"></i></a>
+            <a class="list-row is-clickable" href="#" data-action="goto-agenda"><span class="row-icon yellow" aria-hidden="true"><i class="bi bi-calendar-plus"></i></span><span class="grow"><b>Agenda</b><small>Catat UTS, UAS, batas nilai</small></span><i class="bi bi-chevron-right chev" aria-hidden="true"></i></a>
+          </nav>
         </div>
       </div>
     </section>
 
     <!-- ─── W-02 KELAS & MAPEL ─── -->
     <section id="section-kelasMapel" class="content-section" aria-label="Kelas dan mata pelajaran">
-      <div class="page-bar">
-        <p class="page-sub">Kelola daftar kelas, mata pelajaran yang diampu, serta data siswa per kelas.</p>
+      <div class="page-bar is-hero" data-reveal>
+        <p class="page-sub"><span class="hero-ic" aria-hidden="true"><i class="bi bi-mortarboard"></i></span><span>Kelola kelas, mata pelajaran yang diampu, dan data siswa per kelas.</span></p>
         <div class="page-actions" id="kmActions">
           <button class="btn btn-secondary" type="button" data-action="impor-kelas"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Impor Excel</button>
           <button class="btn btn-primary" type="button" data-action="add-kelas"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</button>
         </div>
       </div>
-      <div class="tabs-line" role="tablist" aria-label="Kelas dan mapel">
+      <div class="tabs-line" role="tablist" aria-label="Kelas dan mapel" data-reveal>
         <button type="button" role="tab" aria-selected="true" data-tab="km" data-pane="kelas">Kelas</button>
         <button type="button" role="tab" aria-selected="false" data-tab="km" data-pane="mapel">Mata Pelajaran</button>
       </div>
-      <div data-tabpane="km-kelas">
+      <div data-tabpane="km-kelas" data-reveal>
         <div class="row g-4">
           <div class="col-xl-7"><div id="tableKelas"></div></div>
           <div class="col-xl-5"><div class="panel side-panel" id="kelasDetail"></div></div>
@@ -179,7 +184,7 @@
 
     <!-- ─── W-03 ABSENSI HARIAN ─── -->
     <section id="section-absensi" class="content-section" aria-label="Absensi harian">
-      <div class="filter-card">
+      <div class="filter-card" data-reveal>
         <div class="filter-row">
           <div class="f-item"><label class="form-label" for="absKelas">Kelas</label><select class="form-select" id="absKelas" data-filter="absensi"></select></div>
           <div class="f-item"><label class="form-label" for="absMapel">Mata Pelajaran</label><select class="form-select" id="absMapel" data-filter="absensi"></select></div>
@@ -187,8 +192,8 @@
           <div class="f-end" id="absSave" aria-live="polite"></div>
         </div>
       </div>
-      <div class="sum-grid" id="absSummary" aria-live="polite"></div>
-      <div id="tableAbsensi"></div>
+      <div class="sum-grid" id="absSummary" aria-live="polite" data-reveal></div>
+      <div id="tableAbsensi" data-reveal></div>
       <div class="bulk-bar" id="bulkBar" role="toolbar" aria-label="Ubah status siswa terpilih">
         <span class="bulk-count" id="bulkCount">0 dipilih</span>
         <button type="button" class="seg-btn h" data-action="bulk-status" data-status="H" aria-label="Jadikan Hadir">H</button>
@@ -201,7 +206,7 @@
 
     <!-- ─── W-04 KEAKTIFAN HARIAN ─── -->
     <section id="section-keaktifan" class="content-section" aria-label="Keaktifan harian">
-      <div class="filter-card">
+      <div class="filter-card" data-reveal>
         <div class="filter-row">
           <div class="f-item"><label class="form-label" for="aktKelas">Kelas</label><select class="form-select" id="aktKelas" data-filter="keaktifan"></select></div>
           <div class="f-item"><label class="form-label" for="aktMapel">Mata Pelajaran</label><select class="form-select" id="aktMapel" data-filter="keaktifan"></select></div>
@@ -209,13 +214,13 @@
           <div class="f-end" id="aktSave" aria-live="polite"></div>
         </div>
       </div>
-      <div class="info-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span id="aktInfo">Poin Benar dan Salah dapat diubah di <a href="#/pengaturan" data-section="pengaturan">Pengaturan</a>.</span></div>
-      <div id="tableKeaktifan"></div>
+      <div class="info-note" data-reveal><i class="bi bi-info-circle" aria-hidden="true"></i><p class="mb-0" id="aktInfo">Poin Benar dan Salah dapat diubah di <a href="#/pengaturan" data-section="pengaturan">Pengaturan</a>.</p></div>
+      <div id="tableKeaktifan" data-reveal></div>
     </section>
 
     <!-- ─── W-05 INPUT NILAI ─── -->
     <section id="section-nilai" class="content-section" aria-label="Input nilai">
-      <div class="filter-card">
+      <div class="filter-card" data-reveal>
         <div class="filter-row">
           <div class="f-item"><label class="form-label" for="nilKelas">Kelas</label><select class="form-select" id="nilKelas" data-filter="nilai"></select></div>
           <div class="f-item"><label class="form-label" for="nilMapel">Mata Pelajaran</label><select class="form-select" id="nilMapel" data-filter="nilai"></select></div>
@@ -223,7 +228,7 @@
         </div>
       </div>
       <form id="formNilai" novalidate>
-        <div id="tableNilai"></div>
+        <div id="tableNilai" data-reveal></div>
         <div class="sticky-actions" id="nilActions" hidden>
           <button type="button" class="btn btn-secondary" data-action="nilai-batal">Batal</button>
           <button type="submit" class="btn btn-primary" id="btnSimpanNilai">Simpan nilai</button>
@@ -233,20 +238,20 @@
 
     <!-- ─── W-06 PENGATURAN ─── -->
     <section id="section-pengaturan" class="content-section" aria-label="Pengaturan">
-      <div class="tabs-line" role="tablist" aria-label="Bagian pengaturan">
+      <div class="tabs-line" role="tablist" aria-label="Bagian pengaturan" data-reveal>
         <button type="button" role="tab" aria-selected="true" data-tab="set" data-pane="global">Global</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="kelas">Per Kelas</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="agenda">Agenda</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="keamanan">Keamanan</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="migrasi">Migrasi</button>
       </div>
-      <div id="settingsBody"></div>
+      <div id="settingsBody" data-reveal></div>
     </section>
 
     <!-- ─── W-07 REKAP & LAPORAN ─── -->
     <section id="section-rekap" class="content-section" aria-label="Rekap dan laporan">
-      <div class="page-bar">
-        <p class="page-sub">Ringkasan kehadiran, keaktifan kelas, dan nilai akhir siswa berdasarkan filter aktif.</p>
+      <div class="page-bar is-hero" data-reveal>
+        <p class="page-sub"><span class="hero-ic" aria-hidden="true"><i class="bi bi-file-earmark-bar-graph"></i></span><span>Ringkasan kehadiran, keaktifan, dan nilai akhir sesuai filter. Unduh untuk arsip atau rapat.</span></p>
         <div class="page-actions">
           <span class="export-count" id="rekapExportCount"></span>
           <button class="btn btn-secondary" type="button" data-action="export" data-format="pdf"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Unduh PDF</button>
@@ -257,32 +262,33 @@
         <span id="exportText">Menyiapkan laporan…</span>
         <div class="progress" aria-hidden="true"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div></div>
       </div>
-      <div class="filter-card">
+      <div class="filter-card" data-reveal>
         <div class="filter-row">
-          <div class="f-item"><label class="visually-hidden" for="rekKelas">Kelas</label><select class="form-select" id="rekKelas" data-filter="rekap"></select></div>
-          <div class="f-item"><label class="visually-hidden" for="rekMapel">Mata Pelajaran</label><select class="form-select" id="rekMapel" data-filter="rekap"></select></div>
+          <div class="f-item"><label class="form-label" for="rekKelas">Kelas</label><select class="form-select" id="rekKelas" data-filter="rekap"></select></div>
+          <div class="f-item"><label class="form-label" for="rekMapel">Mata Pelajaran</label><select class="form-select" id="rekMapel" data-filter="rekap"></select></div>
           <div class="f-item f-grow">
+            <label class="form-label" for="rekCari">Cari siswa</label>
             <label class="search-box w-100 mw-100"><i class="bi bi-search" aria-hidden="true"></i>
-              <input type="search" class="form-control" id="rekCari" placeholder="Cari nama siswa" aria-label="Cari nama siswa"></label>
+              <input type="search" class="form-control" id="rekCari" placeholder="Ketik nama siswa"></label>
           </div>
           <div class="f-end"><a href="#" class="text-link" data-action="reset-rekap" id="rekReset" hidden>Atur ulang filter</a></div>
         </div>
         <div class="filter-divider"></div>
         <div class="chip-group" role="group" aria-label="Rentang waktu">
-          <span class="text-muted small me-1">Rentang waktu:</span>
+          <span class="text-muted small me-1">Rentang waktu</span>
           <button type="button" class="chip" data-rentang="minggu" aria-pressed="false">Minggu ini</button>
           <button type="button" class="chip" data-rentang="bulan" aria-pressed="false">Bulan ini</button>
           <button type="button" class="chip" data-rentang="semester" aria-pressed="true">Semester ini</button>
           <button type="button" class="chip" data-rentang="kustom" aria-pressed="false">Kustom</button>
           <span id="rekKustom" class="d-inline-flex gap-2 align-items-center" hidden>
-            <label class="visually-hidden" for="rekDari">Dari tanggal</label><input type="date" class="form-control form-control-sm" id="rekDari" data-filter="rekap">
+            <input type="date" class="form-control form-control-sm" id="rekDari" data-filter="rekap" aria-label="Dari tanggal">
             <span class="text-muted">s.d.</span>
-            <label class="visually-hidden" for="rekSampai">Sampai tanggal</label><input type="date" class="form-control form-control-sm" id="rekSampai" data-filter="rekap">
+            <input type="date" class="form-control form-control-sm" id="rekSampai" data-filter="rekap" aria-label="Sampai tanggal">
           </span>
         </div>
       </div>
-      <div id="rekapCharts" class="mb-4"></div>
-      <div class="tbl-wrap">
+      <div id="rekapCharts" class="mb-4" data-reveal></div>
+      <div class="tbl-wrap" data-reveal>
         <div class="tabs-line in-card" role="tablist" aria-label="Tabel rekap">
           <button type="button" role="tab" aria-selected="false" data-tab="rek" data-pane="hadir">Kehadiran</button>
           <button type="button" role="tab" aria-selected="true" data-tab="rek" data-pane="nilai">Keaktifan dan Nilai</button>
@@ -355,9 +361,9 @@
 
   <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./vendor/bootstrap.bundle.min.js?v=1.0.0" defer></script>
-  <script src="./vendor/chart.umd.min.js?v=1.0.0" defer></script>
-  <script src="./js/config.js?v=1.0.0" defer></script>
-  <script src="./js/app.js?v=1.0.0" defer></script>
+  <script src="./vendor/bootstrap.bundle.min.js?v=1.1.0" defer></script>
+  <script src="./vendor/chart.umd.min.js?v=1.1.0" defer></script>
+  <script src="./js/config.js?v=1.1.0" defer></script>
+  <script src="./js/app.js?v=1.1.0" defer></script>
 </body>
 </html>

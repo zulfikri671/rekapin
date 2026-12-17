@@ -11,7 +11,7 @@ function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t =
 // ════════════════════════════════════════════════════════
 // BAGIAN 0: TRANSPORT — Jalur B (fetch POST text/plain → GAS /exec)
 // ════════════════════════════════════════════════════════
-const APP_VERSI = '1.0.0';
+const APP_VERSI = '1.1.0';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.GAS_API_URL || /GANTI|XXXX/.test(CFG.GAS_API_URL);
 const USE_HASH = true;
@@ -343,19 +343,25 @@ async function navigateTo(sectionId, opts = {}) {
     state.nilai.dirty = false;
   }
   if (USE_HASH && !opts.fromHash && location.hash !== '#/' + sectionId) history.pushState(null, '', '#/' + sectionId);
+  const pindah = state.current !== sectionId;
   state.current = sectionId;
-  document.querySelectorAll('.content-section').forEach(s => s.classList.toggle('active', s.id === 'section-' + sectionId));
-  document.querySelectorAll('.sidebar-nav .nav-link, .bottom-nav a').forEach(link => {
-    const on = link.dataset.section === sectionId;
-    link.classList.toggle('active', on);
-    on ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
-  });
-  const more = document.querySelector('.bottom-nav button');
-  if (more) more.classList.toggle('active', !BOTTOM_NAV.includes(sectionId));
-  document.getElementById('pageTitle').textContent = PAGE_TITLES[sectionId] || 'Halaman';
-  document.title = (PAGE_TITLES[sectionId] || '') + ' · ' + (state.config.appName || 'REKAPIN');
-  closeSidebar();
-  window.scrollTo(0, 0);
+  const tukar = () => {
+    document.querySelectorAll('.content-section').forEach(s => s.classList.toggle('active', s.id === 'section-' + sectionId));
+    document.querySelectorAll('.sidebar-nav .nav-link, .bottom-nav a').forEach(link => {
+      const on = link.dataset.section === sectionId;
+      link.classList.toggle('active', on);
+      on ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
+    });
+    const more = document.querySelector('.bottom-nav button');
+    if (more) more.classList.toggle('active', !BOTTOM_NAV.includes(sectionId));
+    document.getElementById('pageTitle').textContent = PAGE_TITLES[sectionId] || 'Halaman';
+    document.title = (PAGE_TITLES[sectionId] || '') + ' · ' + (state.config.appName || 'REKAPIN');
+    closeSidebar();
+    window.scrollTo(0, 0);
+    updateIndicators();
+    reveal(document.getElementById('section-' + sectionId));
+  };
+  if (pindah && !opts.initial) { withViewTransition(tukar); popNav(sectionId); } else tukar();
   if (!opts.initial) document.getElementById('mainContent').focus({ preventScroll: true });
   if (sectionId !== 'absensi') { clearBulk(); kirimAbsTertunda(); }
   if (SECTION_LOADERS[sectionId]) SECTION_LOADERS[sectionId]();
@@ -387,9 +393,21 @@ const STATUS_IKON = { H: 'bi-check-lg', S: 'bi-thermometer-half', I: 'bi-envelop
 // ════════════════════════════════════════════════════════
 // BAGIAN 2: MODE GELAP
 // ════════════════════════════════════════════════════════
-function toggleDarkMode() {
+function toggleDarkMode(btn, evt) {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  applyTheme(next);
+  const x = evt && evt.clientX ? evt.clientX : innerWidth - 40, y = evt && evt.clientY ? evt.clientY : 30;
+  if (!document.startViewTransition || prefersReduced()) return applyTheme(next);
+  const root = document.documentElement;
+  root.classList.add('vt-theme');
+  try {
+    const vt = document.startViewTransition(() => applyTheme(next));
+    vt.ready.then(() => {
+      const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)' });
+    }).catch(() => {});
+    vt.finished.finally(() => root.classList.remove('vt-theme'));
+  } catch (e) { root.classList.remove('vt-theme'); applyTheme(next); }
 }
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
@@ -446,28 +464,30 @@ function hideLoadingOverlay() {
   setTimeout(() => el.remove(), 250);
 }
 
-/** Toast: type = success | danger | warning | info ('error' dianggap danger). */
+/** Toast: type = success | danger | warning | info ('error' dianggap danger). Masuk pegas, centang tergambar, bilah waktu. */
 function showToast(title, message = '', type = 'info') {
   if (type === 'error') type = 'danger';
-  const icons = { success: 'bi-check-circle-fill', danger: 'bi-x-circle-fill', warning: 'bi-exclamation-triangle-fill', info: 'bi-info-circle-fill' };
+  const dur = type === 'danger' ? 6000 : 4000;
+  const icons = {
+    success: '<svg class="check-draw" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    danger: '<i class="bi bi-x-lg" aria-hidden="true"></i>', warning: '<i class="bi bi-exclamation-lg" aria-hidden="true"></i>', info: '<i class="bi bi-info-lg" aria-hidden="true"></i>'
+  };
   const box = document.getElementById('toastContainer');
   while (box.children.length >= 3) box.firstElementChild.remove();
   const el = document.createElement('div');
-  el.className = 'toast toast-' + type;
+  el.className = 'toast-card ' + type;
   el.setAttribute('role', type === 'danger' ? 'alert' : 'status');
-  el.innerHTML = `
-    <div class="toast-body d-flex gap-3 align-items-start">
-      <i class="bi ${icons[type] || icons.info} toast-icon" aria-hidden="true"></i>
-      <div class="flex-grow-1"><strong class="d-block">${escapeHtml(title)}</strong>${message ? `<span class="text-muted small">${escapeHtml(message)}</span>` : ''}</div>
-      <button type="button" class="btn-close" aria-label="Tutup"></button>
-    </div>`;
+  el.innerHTML = `<span class="t-icon">${icons[type] || icons.info}</span>
+    <div class="grow"><b>${escapeHtml(title)}</b>${message ? `<span>${escapeHtml(message)}</span>` : ''}</div>
+    <button type="button" class="icon-btn" aria-label="Tutup"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    <span class="t-progress" style="animation-duration:${dur}ms"></span>`;
+  const tutup = () => { if (!el.isConnected) return; el.classList.add('is-leaving'); setTimeout(() => el.remove(), 220); };
+  el.querySelector('button').onclick = tutup;
+  let t = setTimeout(tutup, dur);
+  el.addEventListener('mouseenter', () => { clearTimeout(t); el.querySelector('.t-progress').style.animationPlayState = 'paused'; });
+  el.addEventListener('mouseleave', () => { el.querySelector('.t-progress').style.animationPlayState = ''; t = setTimeout(tutup, 1500); });
   box.appendChild(el);
-  el.querySelector('.btn-close').onclick = () => el.remove();
-  if (window.bootstrap) {
-    const t = new bootstrap.Toast(el, { delay: type === 'danger' ? 6000 : 4000 });
-    el.addEventListener('hidden.bs.toast', () => el.remove());
-    t.show();
-  } else { el.classList.add('show'); setTimeout(() => el.remove(), 4000); }
+  if (type === 'success') haptic([8, 40, 8]);
 }
 
 /** Skeleton sesuai bentuk konten: table | cards | list | chart | form */
@@ -480,13 +500,15 @@ function showLoading(containerId, variant = 'table', rows = 5) {
     table: () => `<div class="table-card">${Array.from({ length: rows }, () => `<div class="sk-row">${sk(85)}${sk(50)}${sk(40)}${sk(60)}</div>`).join('')}</div>`,
     cards: () => `<div class="row g-3">${Array.from({ length: rows }, () => '<div class="col-sm-6 col-xl-4"><div class="sk sk-card"></div></div>').join('')}</div>`,
     list: () => `<div class="skeleton">${Array.from({ length: rows }, (_, i) => sk(95 - (i % 3) * 18)).join('')}</div>`,
-    chart: () => `<div class="sk" style="height:260px;border-radius:var(--radius-md)"></div>`,
+    chart: () => `<div class="sk" style="height:var(--chart-box-h);border-radius:var(--radius-lg)"></div>`,
+    stats: () => `<div class="stat-strip">${Array.from({ length: rows }, () => '<div class="sk sk-card" style="height:148px"></div>').join('')}</div>`,
+    hero: () => `<div class="skeleton mt-2">${sk(70, 26)}${sk(45)}<div class="hero-metrics mt-3">${'<div style="height:64px"></div>'.repeat(3)}</div></div>`,
     form: () => `<div class="skeleton">${Array.from({ length: rows }, () => sk(30) + sk(100, 44)).join('')}</div>`
   };
   el.innerHTML = (tpl[variant] || tpl.table)() + '<span class="visually-hidden">Memuat data…</span>';
 }
 
-/** Status layar: kind = empty | error | forbidden */
+/** Status layar: kind = empty | error | forbidden | done. Ilustrasi garis mengikuti token warna. */
 function showState(containerId, kind, opts = {}) {
   const el = document.getElementById(containerId);
   if (!el) return;
@@ -494,28 +516,48 @@ function showState(containerId, kind, opts = {}) {
   const def = {
     empty: { icon: 'bi-inbox', title: 'Belum ada data' },
     error: { icon: 'bi-wifi-off', title: 'Data tidak bisa dimuat' },
-    forbidden: { icon: 'bi-lock', title: 'Akses terbatas' }
+    forbidden: { icon: 'bi-lock', title: 'Akses terbatas' },
+    done: { icon: 'bi-emoji-smile', title: 'Semua beres' }
   }[kind] || {};
   el.innerHTML = `
     <div class="state-box ${kind}" role="${kind === 'error' ? 'alert' : 'status'}">
-      <div class="state-icon"><i class="bi ${opts.icon || def.icon}" aria-hidden="true"></i></div>
+      ${illus(kind === 'error' ? 'error' : kind === 'forbidden' ? 'lock' : ILUS_DARI_IKON[opts.icon || def.icon] || 'list')}
       <h3>${escapeHtml(opts.title || def.title)}</h3>
       ${opts.text ? `<p>${escapeHtml(opts.text)}</p>` : ''}
-      <div class="d-flex gap-2 flex-wrap justify-content-center"></div>
+      <div class="actions"></div>
     </div>`;
-  const actions = el.querySelector('.state-box > div:last-child');
+  const actions = el.querySelector('.state-box .actions');
   if (opts.actionLabel && opts.onAction) {
     const b = document.createElement('button');
     b.className = 'btn btn-primary'; b.type = 'button';
-    b.innerHTML = `<i class="bi ${opts.actionIcon || 'bi-plus-lg'}"></i> ${escapeHtml(opts.actionLabel)}`;
+    b.innerHTML = `<i class="bi ${opts.actionIcon || 'bi-plus-lg'}" aria-hidden="true"></i> ${escapeHtml(opts.actionLabel)}`;
     b.onclick = opts.onAction; actions.appendChild(b);
   }
   if (opts.retry) {
     const b = document.createElement('button');
     b.className = 'btn btn-secondary'; b.type = 'button';
-    b.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Coba lagi';
+    b.innerHTML = '<i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Coba lagi';
     b.onclick = opts.retry; actions.appendChild(b);
   }
+  if (!actions.children.length) actions.remove();
+}
+const ILUS_DARI_IKON = { 'bi-mortarboard': 'kelas', 'bi-graph-up': 'chart', 'bi-pie-chart': 'chart', 'bi-calendar': 'calendar', 'bi-calendar-range': 'calendar',
+  'bi-emoji-smile': 'done', 'bi-people': 'people', 'bi-search': 'search', 'bi-funnel': 'search', 'bi-book': 'book', 'bi-inbox': 'list' };
+/** Ilustrasi garis sederhana (SVG), warna dari token sehingga ikut mode gelap. */
+function illus(name) {
+  const lib = {
+    kelas: '<rect class="bg" x="8" y="66" width="116" height="22" rx="11"/><rect class="ac float" x="24" y="12" width="84" height="54" rx="10"/><path class="ln" d="M38 28h44M38 38h56M38 48h30"/><circle class="ac2" cx="106" cy="66" r="11"/><path d="M101 66l4 4 7-8" fill="none" stroke="var(--chart-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    chart: '<rect class="bg" x="10" y="14" width="112" height="70" rx="12"/><rect class="ac2" x="30" y="50" width="12" height="22" rx="3"/><rect class="ac" x="52" y="36" width="12" height="36" rx="3"/><rect class="ac2" x="74" y="44" width="12" height="28" rx="3"/><rect class="ac" x="96" y="28" width="12" height="44" rx="3"/>',
+    list: '<rect class="bg" x="14" y="10" width="104" height="78" rx="12"/><circle class="ac" cx="34" cy="32" r="8"/><path class="ln" d="M50 29h44M50 36h28"/><circle class="ac2" cx="34" cy="60" r="8"/><path class="ln" d="M50 57h50M50 64h22"/>',
+    people: '<rect class="bg" x="12" y="66" width="108" height="22" rx="11"/><circle class="ac float" cx="50" cy="34" r="14"/><path class="ac" d="M28 70a22 18 0 0 1 44 0z"/><circle class="ac2" cx="86" cy="40" r="11"/><path class="ac2" d="M70 72a16 14 0 0 1 32 0z"/>',
+    calendar: '<rect class="ac float" x="24" y="16" width="84" height="68" rx="12"/><path class="ln" d="M24 36h84M46 10v12M86 10v12"/><rect class="ac2" x="40" y="48" width="14" height="12" rx="3"/><rect class="bg" x="60" y="48" width="14" height="12" rx="3"/><rect class="bg" x="80" y="48" width="14" height="12" rx="3"/>',
+    book: '<rect class="bg" x="12" y="66" width="108" height="22" rx="11"/><path class="ac float" d="M66 22c-10-6-26-7-38-4v48c12-3 28-2 38 4z"/><path class="ac2" d="M66 22c10-6 26-7 38-4v48c-12-3-28-2-38 4z"/>',
+    lock: '<rect class="bg" x="16" y="66" width="100" height="22" rx="11"/><rect class="warn" x="40" y="38" width="52" height="40" rx="10"/><path d="M52 38V28a14 14 0 0 1 28 0v10" fill="none" stroke="var(--warning)" stroke-width="1.6"/><circle cx="66" cy="57" r="4" style="fill:var(--warning)"/>',
+    error: '<rect class="bg" x="16" y="66" width="100" height="22" rx="11"/><path class="bad" d="M40 66a16 16 0 0 1 2-32 22 22 0 0 1 42-4 18 18 0 0 1 8 36z"/><path d="M58 44l16 14M74 44L58 58" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round"/>',
+    done: '<circle class="ac2 float" cx="66" cy="46" r="30"/><path d="M52 47l10 10 18-20" fill="none" stroke="var(--chart-2)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+    search: '<rect class="bg" x="14" y="66" width="104" height="22" rx="11"/><circle class="ac" cx="60" cy="40" r="22"/><path d="M76 56l18 18" fill="none" stroke="var(--accent-2)" stroke-width="4" stroke-linecap="round"/>'
+  };
+  return `<svg class="illus" viewBox="0 0 132 96" aria-hidden="true">${lib[name] || lib.list}</svg>`;
 }
 
 /** Tangani galat pemuatan layar secara seragam. */
@@ -611,7 +653,14 @@ function renderChart(canvasId, buildConfig) {
   Chart.defaults.color = getCssVar('--text-secondary');
   Chart.defaults.borderColor = getCssVar('--border-color');
   Chart.defaults.font.family = getCssVar('--font-body');
-  chartInstances[canvasId] = new Chart(document.getElementById(canvasId), buildConfig());
+  Chart.defaults.font.weight = 600;
+  const cfg = buildConfig();
+  cfg.options = cfg.options || {};
+  cfg.options.animation = prefersReduced() ? false : Object.assign({ duration: 900, easing: 'easeOutQuart' }, cfg.options.animation || {});
+  cfg.options.plugins = cfg.options.plugins || {};
+  cfg.options.plugins.tooltip = Object.assign({ backgroundColor: getCssVar('--bg-elevated'), titleColor: getCssVar('--text-primary'), bodyColor: getCssVar('--text-secondary'),
+    borderColor: getCssVar('--border-color'), borderWidth: 1, padding: 10, cornerRadius: 10, displayColors: false, caretSize: 6 }, cfg.options.plugins.tooltip || {});
+  chartInstances[canvasId] = new Chart(document.getElementById(canvasId), cfg);
 }
 function updateChartsTheme() {
   Object.keys(chartBuilders).forEach(id => { if (document.getElementById(id)) renderChart(id, chartBuilders[id]); });
@@ -684,18 +733,20 @@ function setSaveChip(id, kind, retry) {
 function loadDashboard() {
   const first = !el('dashStats').dataset.loaded;
   if (first) {
-    showLoading('dashStats', 'cards', 4); showLoading('dashTrend', 'chart'); showLoading('dashTuntas', 'chart');
+    showLoading('dashStats', 'stats', 4); showLoading('dashHeroBody', 'hero'); showLoading('dashTrend', 'chart'); showLoading('dashTuntas', 'chart');
     showLoading('dashAgenda', 'list', 3); showLoading('dashPerhatian', 'list', 3);
   }
   callApi('getDashboardData').then(renderDashboard).catch(err => {
     handleLoadError('dashStats', err, loadDashboard);
-    clearEls('dashTrend', 'dashTuntas', 'dashAgenda', 'dashPerhatian');
+    clearEls('dashHeroBody', 'dashTrend', 'dashTuntas', 'dashAgenda', 'dashPerhatian');
+    el('dashHeroBody').innerHTML = '<h2 class="hero-title">Data hari ini belum bisa dimuat</h2><p class="mb-0 mt-1 small" style="opacity:.9">Periksa koneksi internet. Data terakhir akan tampil lagi setelah tersambung.</p>';
   });
 }
 
 function renderGreeting() {
   const c = state.config;
-  el('dashGreeting').innerHTML = `Selamat datang kembali, <b>${escapeHtml(c.sapaan || c.userName || 'Bapak/Ibu')}</b>${c.semester ? ' — ' + escapeHtml(c.semester) : ''}`;
+  el('dashGreeting').innerHTML = `Selamat datang kembali, <b>${escapeHtml(c.sapaan || c.userName || 'Bapak/Ibu')}</b>${c.semester ? ' · ' + escapeHtml(c.semester) : ''}`;
+  el('dashHeroDate').lastElementChild.textContent = formatTanggal(new Date());
 }
 
 function renderDashboard(data) {
@@ -706,28 +757,71 @@ function renderDashboard(data) {
   const st = (data && data.stats) || {};
   if (!st.jumlahKelas) {
     clearEls('dashTrend', 'dashTuntas', 'dashAgenda', 'dashPerhatian');
+    el('dashHeroBody').innerHTML = `<h2 class="hero-title">Mulai dengan menambahkan kelas</h2>
+      <p class="mb-0 mt-1 small" style="opacity:.9">Setelah kelas dan siswa ada, absensi, keaktifan, dan nilai bisa diisi dari sini.</p>
+      <div class="hero-actions"><a class="btn btn-white" href="#/kelasMapel" data-section="kelasMapel"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah kelas</a></div>`;
     showNoKelas('dashStats');
     state.agenda = (data && data.agenda) || []; renderNotif();
     return;
   }
-  const cards = [
-    { cls: 'p-blue', label: 'Jumlah Siswa', value: formatAngka(st.jumlahSiswa), icon: 'bi-people' },
-    { cls: 'p-green', label: 'Jumlah Kelas', value: formatAngka(st.jumlahKelas), icon: 'bi-mortarboard' },
-    { cls: 'p-purple', label: 'Kehadiran Hari Ini', value: st.kehadiranHariIni == null ? '–' : formatDesimal(st.kehadiranHariIni) + '%', icon: 'bi-clipboard-check', note: st.kehadiranHariIni == null ? 'Absensi hari ini belum diisi' : '' },
-    { cls: 'p-yellow', label: 'Rata-rata Nilai Akhir', value: formatDesimal(st.rataNilaiAkhir), icon: 'bi-star', note: st.rataNilaiAkhir == null ? 'Belum ada nilai' : '' }
-  ];
-  statsEl.innerHTML = `<div class="row g-3">${cards.map(c => `
-    <div class="col-6 col-xl-3"><div class="stat-card ${c.cls}">
-      <div class="stat-top"><span class="stat-label">${c.label}</span><span class="stat-icon"><i class="bi ${c.icon}" aria-hidden="true"></i></span></div>
-      <div class="stat-value">${c.value}</div>${c.note ? `<div class="stat-note">${c.note}</div>` : ''}
-    </div></div>`).join('')}</div>`;
+  const ph = data.perhatian || [];
+  const tr = data.trenKehadiran || {};
+  const trVals = tr.values || [];
+  const rata7 = trVals.length ? trVals.reduce((a, b) => a + b, 0) / trVals.length : null;
+
+  // Kartu utama: apa yang perlu dikerjakan hari ini
+  const hadir = st.kehadiranHariIni;
+  el('dashHeroBody').innerHTML = `
+    <h2 class="hero-title">${hadir == null ? 'Absensi hari ini belum diisi' : `Kehadiran hari ini <span data-count="${hadir}" data-dec="1" data-suffix="%">${formatDesimal(hadir)}%</span>`}</h2>
+    <p class="hero-sub mb-0 mt-1 small" style="opacity:.9">${hadir == null ? 'Mulai dari absensi, lalu catat keaktifan siswa selama pelajaran.' : 'Lanjutkan dengan mencatat keaktifan atau memperbarui nilai.'}</p>
+    <div class="hero-actions">
+      <a class="btn ${hadir == null ? 'btn-white' : 'btn-glass'}" href="#/absensi" data-section="absensi"><i class="bi bi-clipboard-check" aria-hidden="true"></i> ${hadir == null ? 'Isi absensi' : 'Buka absensi'}</a>
+      <a class="btn ${hadir == null ? 'btn-glass' : 'btn-white'}" href="#/keaktifan" data-section="keaktifan"><i class="bi bi-star" aria-hidden="true"></i> Catat keaktifan</a>
+      <a class="btn btn-glass" href="#/nilai" data-section="nilai"><i class="bi bi-journal-check" aria-hidden="true"></i> Input nilai</a>
+    </div>
+    <div class="hero-foot"><div class="hero-metrics">
+      <div><b data-count="${st.jumlahSiswa || 0}">${formatAngka(st.jumlahSiswa)}</b><span>Siswa</span></div>
+      <div><b data-count="${st.jumlahKelas || 0}">${formatAngka(st.jumlahKelas)}</b><span>Kelas</span></div>
+      <div><b data-count="${ph.length}">${ph.length}</b><span>Perhatian</span></div>
+    </div></div>`;
+
+  // Kartu angka: setiap kartu punya visual sendiri
+  const C = 2 * Math.PI * 22;
+  const ringOff = v => (C * (1 - Math.max(0, Math.min(100, v || 0)) / 100)).toFixed(1);
+  const delta = trVals.length > 1 ? trVals[trVals.length - 1] - trVals[0] : null;
+  const ringkas = n => n.length > 1 ? n.length + ' hari tercatat' : '1 hari tercatat';
+  statsEl.innerHTML = `<div class="stat-strip">
+    <div class="stat spotlight" style="--stat-tone: var(--chart-2)">
+      <div class="stat-top"><span class="stat-label">Kehadiran hari ini</span><span class="stat-icon green"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span></div>
+      <div class="stat-mid"><div class="stat-value">${hadir == null ? '–' : `<span data-count="${hadir}" data-dec="1">${formatDesimal(hadir)}</span><small>%</small>`}</div>
+        <svg class="ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="track" cx="28" cy="28" r="22" fill="none" stroke-width="6"/>
+          <circle class="value" cx="28" cy="28" r="22" fill="none" stroke-width="6" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-offset="${ringOff(hadir)}"/></svg></div>
+      <div class="stat-foot">${hadir == null ? 'Absensi hari ini belum diisi' : 'dari seluruh kelas'}</div>
+    </div>
+    <div class="stat spotlight" style="--stat-tone: var(--chart-1)">
+      <div class="stat-top"><span class="stat-label">Rata-rata hadir 7 hari</span><span class="stat-icon"><i class="bi bi-graph-up" aria-hidden="true"></i></span></div>
+      <div class="stat-value">${rata7 == null ? '–' : `<span data-count="${rata7}" data-dec="1">${formatDesimal(rata7)}</span><small>%</small>`}</div>
+      ${trVals.length > 1 ? sparkSvg(trVals) : ''}
+      <div class="stat-foot"><span>${trVals.length ? ringkas(trVals) : 'Belum ada absensi pekan ini'}</span>${delta == null ? '' : `<span class="delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}"><i class="bi ${delta > 0 ? 'bi-arrow-up-short' : delta < 0 ? 'bi-arrow-down-short' : 'bi-dash'}" aria-hidden="true"></i>${formatDesimal(Math.abs(delta))}</span>`}</div>
+    </div>
+    <div class="stat spotlight" style="--stat-tone: var(--chart-3)">
+      <div class="stat-top"><span class="stat-label">Rata-rata nilai akhir</span><span class="stat-icon yellow"><i class="bi bi-star" aria-hidden="true"></i></span></div>
+      <div class="stat-value">${st.rataNilaiAkhir == null ? '–' : `<span data-count="${st.rataNilaiAkhir}" data-dec="1">${formatDesimal(st.rataNilaiAkhir)}</span><small>/100</small>`}</div>
+      ${st.rataNilaiAkhir == null ? '' : `<div class="meter" role="img" aria-label="Rata-rata nilai akhir ${formatDesimal(st.rataNilaiAkhir)} dari 100"><i style="width:${Math.max(0, Math.min(100, st.rataNilaiAkhir))}%"></i></div>`}
+      <div class="stat-foot">${st.rataNilaiAkhir == null ? 'Belum ada nilai akhir' : 'skala 0–100, semua kelas'}</div>
+    </div>
+    <div class="stat spotlight" style="--stat-tone: var(--chart-5)">
+      <div class="stat-top"><span class="stat-label">Perlu perhatian</span><span class="stat-icon red"><i class="bi bi-exclamation-circle" aria-hidden="true"></i></span></div>
+      <div class="stat-value"><span data-count="${ph.length}">${ph.length}</span><small>siswa</small></div>
+      ${ph.length ? `<div class="stack-avatars" aria-hidden="true">${ph.slice(0, 4).map((p, i) => `<span class="av" style="--av-h:${hueOf(p.nama)};--i:${i}">${escapeHtml(inisial(p.nama))}</span>`).join('')}${ph.length > 4 ? `<span class="av more" style="--i:4">+${ph.length - 4}</span>` : ''}</div>` : ''}
+      <div class="stat-foot">${ph.length ? 'alpa berulang atau di bawah KKM' : 'Tidak ada siswa yang perlu dipantau'}</div>
+    </div></div>`;
+  hidupkanAngka(el('section-dashboard'));
 
   // Tren kehadiran
-  const tr = data.trenKehadiran || {};
   const trendBox = el('dashTrend'); trendBox.removeAttribute('aria-busy');
-  if (tr.values && tr.values.length) {
-    const avg = tr.values.reduce((a, b) => a + b, 0) / tr.values.length;
-    trendBox.innerHTML = `<div class="chart-box"><canvas id="dashTrendChart" role="img" aria-label="Grafik kehadiran 7 hari, rata-rata ${formatDesimal(avg)} persen"></canvas></div>`;
+  if (trVals.length) {
+    trendBox.innerHTML = `<div class="chart-box"><canvas id="dashTrendChart" role="img" aria-label="Grafik kehadiran 7 hari, rata-rata ${formatDesimal(rata7)} persen"></canvas></div>`;
     renderChart('dashTrendChart', () => lineConfig(tr.labels, tr.values, { label: 'Hadir', suffix: '%', min: Math.max(0, Math.floor((Math.min(...tr.values) - 10) / 10) * 10), max: 100 }));
   } else showState('dashTrend', 'empty', { icon: 'bi-graph-up', title: 'Belum ada data kehadiran', text: 'Grafik muncul setelah absensi diisi.', actionLabel: 'Isi absensi', actionIcon: 'bi-clipboard-check', onAction: () => navigateTo('absensi') });
 
@@ -748,29 +842,38 @@ function renderDashboard(data) {
     renderChart('dashDonut', () => donutConfig(['Tuntas', 'Katrol', 'Belum dinilai'], [kt.tuntas, kt.katrol, kt.belum], ['--chart-2', '--chart-3', '--chart-4']));
   } else showState('dashTuntas', 'empty', { icon: 'bi-pie-chart', title: 'Belum ada nilai akhir', text: 'Distribusi muncul setelah nilai tugas, UTS, dan UAS diisi.', actionLabel: 'Isi nilai', actionIcon: 'bi-journal-check', onAction: () => navigateTo('nilai') });
 
-  // Agenda
+  // Agenda (linimasa: titik pertama bercahaya)
   state.agenda = data.agenda || [];
   renderNotif();
   const ag = el('dashAgenda'); ag.removeAttribute('aria-busy');
-  const upcoming = state.agenda.filter(a => a.tanggal >= isoToday()).sort((a, b) => a.tanggal.localeCompare(b.tanggal)).slice(0, 3);
+  const upcoming = state.agenda.filter(a => a.tanggal >= isoToday()).sort((a, b) => a.tanggal.localeCompare(b.tanggal)).slice(0, 4);
   if (upcoming.length) {
-    ag.innerHTML = `<ul class="list-rows">${upcoming.map(a => `
-      <li><span class="lr-icon"><i class="bi bi-calendar-event" aria-hidden="true"></i></span>
-        <div class="lr-main"><b>${escapeHtml(a.judul)}</b><small>${escapeHtml(a.keterangan || '')}</small></div>
-        <span class="lr-end">${formatTglPendek(a.tanggal)}</span></li>`).join('')}</ul>`;
+    ag.innerHTML = `<ul class="timeline">${upcoming.map((a, i) => `
+      <li class="${i === 0 ? 'now' : ''}"><div class="time">${a.tanggal === isoToday() ? 'Hari ini' : formatTglPanjang(a.tanggal)}</div>
+        <div class="what">${escapeHtml(a.judul)}</div>${a.keterangan ? `<div class="desc">${escapeHtml(a.keterangan)}</div>` : ''}</li>`).join('')}</ul>`;
   } else showState('dashAgenda', 'empty', { icon: 'bi-calendar', title: 'Belum ada agenda', text: 'Catat jadwal UTS, UAS, atau batas input nilai agar tidak terlewat.', actionLabel: 'Tambah agenda', onAction: () => openAgendaFromAnywhere() });
 
   // Perhatian
-  const ph = data.perhatian || [];
   const pBox = el('dashPerhatian'); pBox.removeAttribute('aria-busy');
-  el('dashPerhatianCount').textContent = ph.length ? ph.length + ' siswa' : '';
+  const cnt = el('dashPerhatianCount'); cnt.textContent = ph.length ? ph.length + ' siswa' : ''; cnt.hidden = !ph.length;
   if (ph.length) {
-    pBox.innerHTML = `<ul class="list-rows">${ph.map(p => `
+    pBox.innerHTML = `<ul class="list-rows rows-pad">${ph.map(p => `
       <li><span class="initials ${p.jenis === 'alpa' ? 't-a' : 't-s'}" aria-hidden="true">${escapeHtml(inisial(p.nama))}</span>
         <div class="lr-main"><b>${escapeHtml(p.nama)}</b><small>${escapeHtml(p.kelas)}</small></div>
         <span class="badge-st ${p.jenis === 'alpa' ? 'a' : 's'}"><i class="bi ${p.jenis === 'alpa' ? 'bi-x-circle' : 'bi-exclamation-circle'}" aria-hidden="true"></i>${escapeHtml(p.alasan)}</span>
         <button type="button" class="btn btn-secondary btn-sm" data-action="lihat-siswa" data-nama="${escapeHtml(p.nama)}" aria-label="Lihat rekap ${escapeHtml(p.nama)}">Lihat</button></li>`).join('')}</ul>`;
-  } else showState('dashPerhatian', 'empty', { icon: 'bi-emoji-smile', title: 'Semua siswa aman', text: 'Tidak ada siswa dengan alpa berulang atau nilai di bawah KKM.' });
+  } else showState('dashPerhatian', 'done', { icon: 'bi-emoji-smile', title: 'Semua siswa aman', text: 'Tidak ada siswa dengan alpa berulang atau nilai di bawah KKM.' });
+}
+
+/** Sparkline SVG (garis tergambar + isian lembut). */
+function sparkSvg(vals) {
+  const w = 160, h = 38, min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+  const pts = vals.map((v, i) => [i / (vals.length - 1) * w, h - 4 - (v - min) / span * (h - 8)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const len = pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0).toFixed(0);
+  const last = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" style="--len:${len}">
+    <path class="area" d="${line} L${w} ${h} L0 ${h}Z"/><path class="line" d="${line}"/><circle class="end" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5"/></svg>`;
 }
 
 function renderNotif() {
@@ -788,18 +891,18 @@ function lineConfig(labels, values, o = {}) {
   const c = getCssVar('--chart-1');
   return {
     type: 'line',
-    data: { labels, datasets: [{ label: o.label || '', data: values, tension: 0, fill: true, borderColor: c, borderWidth: 2,
+    data: { labels, datasets: [{ label: o.label || '', data: values, fill: true, borderColor: c, borderWidth: 2,
       backgroundColor: ctx => { const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, ctx.chart.height); g.addColorStop(0, `rgba(${getCssVar('--accent-2-rgb')}, .18)`); g.addColorStop(1, `rgba(${getCssVar('--accent-2-rgb')}, 0)`); return g; },
-      pointBackgroundColor: c, pointRadius: 4, pointHoverRadius: 6, pointHitRadius: 12 }] },
+      pointBackgroundColor: getCssVar('--bg-card'), pointBorderColor: c, pointBorderWidth: 2, pointRadius: 4, pointHoverRadius: 7, pointHitRadius: 14, tension: .35 }] },
     options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: t => ` ${o.label || ''} ${formatDesimal(t.parsed.y)}${o.suffix || ''}` } } },
       scales: { y: { min: o.min, max: o.max, ticks: { callback: v => v + (o.suffix || ''), stepSize: 10 }, grid: { color: getCssVar('--border-color') }, border: { dash: [4, 4], display: false } },
-        x: { grid: { display: false } } } }
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 10 } } } }
   };
 }
 function donutConfig(labels, values, tokenColors) {
   return {
     type: 'doughnut',
-    data: { labels, datasets: [{ data: values, backgroundColor: tokenColors.map(getCssVar), borderColor: getCssVar('--bg-card'), borderWidth: 2 }] },
+    data: { labels, datasets: [{ data: values, backgroundColor: tokenColors.map(getCssVar), borderColor: getCssVar('--bg-card'), borderWidth: 3, hoverOffset: 6, borderRadius: 4 }] },
     options: { maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false } } }
   };
 }
@@ -876,7 +979,7 @@ function renderKelasDetail(k, rows) {
     return showState('kelasDetailEmpty', 'empty', { icon: 'bi-people', title: 'Belum ada siswa', text: 'Impor daftar siswa dari Excel atau tambahkan satu per satu.' });
   }
   box.innerHTML = head + `<div class="mini-table"><div class="mini-scroll"><table class="table mb-0">
-    <thead><tr><th class="th-upper">No</th><th class="th-upper">Nama</th><th><span class="visually-hidden">Aksi</span></th></tr></thead>
+    <thead><tr><th class="th-upper">No</th><th class="th-upper">Nama</th><th aria-label="Aksi"></th></tr></thead>
     <tbody>${state.siswaKelas.map((s, i) => `<tr><td class="no-col">${String(i + 1).padStart(2, '0')}</td>
       <td><span class="cell-main fw-normal">${escapeHtml(s.nama)}</span>${s.nisn ? `<span class="cell-sub">NISN ${escapeHtml(s.nisn)}</span>` : ''}</td>
       <td class="text-end"><div class="row-actions">
@@ -1064,16 +1167,17 @@ function renderAbsensi(data) {
   state.absensi.saved = !!(data && data.tersimpan);
   state.absensi.kunci = absKey();
   state.absensi.selected = new Set();
+  _absJumlahLama = null;
   if (!state.absensi.siswa.length) {
     el('absSummary').innerHTML = '';
     return showState('tableAbsensi', 'empty', { icon: 'bi-people', title: 'Belum ada siswa di kelas ini', text: 'Impor daftar siswa dari Excel di menu Kelas & Mapel.', actionLabel: 'Buka Kelas & Mapel', actionIcon: 'bi-mortarboard', onAction: () => navigateTo('kelasMapel') });
   }
   setSaveChip('absSave', state.absensi.saved ? 'ok' : 'dirty', state.absensi.saved ? null : () => saveAbsensiNow());
   box.innerHTML = `<div class="table-card"><div class="table-responsive"><table class="table table-hover">
-    <thead><tr><th class="chk-col"><input class="form-check-input" type="checkbox" id="absAll" aria-label="Pilih semua siswa"></th>
+    <thead><tr><th class="chk-col"><label class="chk-hit"><input class="form-check-input" type="checkbox" id="absAll" aria-label="Pilih semua siswa"></label></th>
       <th class="no-col">No</th><th>Nama Siswa</th><th class="text-end">Status Kehadiran</th></tr></thead>
     <tbody>${state.absensi.siswa.map((s, i) => `<tr data-id="${escapeHtml(s.id)}">
-      <td class="chk-col" data-label="Pilih"><input class="form-check-input" type="checkbox" data-absel="${escapeHtml(s.id)}" aria-label="Pilih ${escapeHtml(s.nama)}"></td>
+      <td class="chk-col" data-label="Pilih"><label class="chk-hit"><input class="form-check-input" type="checkbox" data-absel="${escapeHtml(s.id)}" aria-label="Pilih ${escapeHtml(s.nama)}"></label></td>
       <td class="no-col">${i + 1}</td>
       <td class="cell-title" data-label="Nama"><span class="cell-main fw-normal">${escapeHtml(s.nama)}</span></td>
       <td class="td-seg" data-label=""><div class="seg" role="group" aria-label="Status kehadiran ${escapeHtml(s.nama)}">${segButtons(s)}</div></td></tr>`).join('')}
@@ -1082,10 +1186,12 @@ function renderAbsensi(data) {
 }
 const segButtons = s => ['H', 'S', 'I', 'A'].map(k => `<button type="button" class="seg-btn ${k.toLowerCase()}" data-action="set-status" data-id="${escapeHtml(s.id)}" data-status="${k}" aria-pressed="${s.status === k}" aria-label="${STATUS_NAMA[k]}" title="${STATUS_NAMA[k]}">${k}</button>`).join('');
 
+let _absJumlahLama = null;
 function renderAbsSummary() {
   const c = { H: 0, S: 0, I: 0, A: 0 };
   state.absensi.siswa.forEach(s => c[s.status]++);
-  el('absSummary').innerHTML = ['H', 'S', 'I', 'A'].map(k => `<div class="sum-tile ${k.toLowerCase()}"><span class="sum-dot" aria-hidden="true">${k}</span><span>${STATUS_NAMA[k]}: ${c[k]}</span></div>`).join('');
+  const lama = _absJumlahLama; _absJumlahLama = c;
+  el('absSummary').innerHTML = ['H', 'S', 'I', 'A'].map(k => `<div class="sum-tile ${k.toLowerCase()}"><span class="sum-dot" aria-hidden="true">${k}</span><span class="sum-txt"><b class="${lama && lama[k] !== c[k] ? 'count-pop' : ''}">${c[k]}</b><span>${STATUS_NAMA[k]}</span></span></div>`).join('');
 }
 
 function setStatus(ids, status) {
@@ -1183,7 +1289,8 @@ function setAktif(id, jenis) {
 }
 function paintAktifRow(s) {
   document.querySelectorAll(`#tableKeaktifan [data-action="set-aktif"][data-id="${CSS.escape(s.id)}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.jenis === s.jenis));
-  const t = document.querySelector(`#tableKeaktifan [data-total="${CSS.escape(s.id)}"]`); if (t) t.textContent = formatAngka(s.totalPoin);
+  const t = document.querySelector(`#tableKeaktifan [data-total="${CSS.escape(s.id)}"]`);
+  if (t && t.textContent !== formatAngka(s.totalPoin)) { t.textContent = formatAngka(s.totalPoin); pop(t); }
 }
 
 /* ══════════ W-05 INPUT NILAI ══════════ */
@@ -1275,7 +1382,7 @@ function renderSettings(data) {
       <div class="total-bar" id="bobotTotal" aria-live="polite"></div></div>
     <div class="set-section"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><div><h3>Rumus Katrol Kustom</h3><p class="panel-sub">Opsional. Kosongkan untuk memakai rumus bawaan.</p></div>
       <a href="#" class="text-link" data-action="rumus-bawaan">Gunakan rumus bawaan</a></div>
-      <label class="visually-hidden" for="gRumus">Rumus katrol kustom</label>
+      <label class="form-label" for="gRumus">Rumus katrol kustom</label>
       <textarea class="form-control formula" id="gRumus" rows="3" placeholder="batas_bawah + (nilai_asli / kkm) * (kkm - 1 - batas_bawah)" data-help="gRumusHelp">${escapeHtml(g.rumusKatrol || '')}</textarea>
       <div class="form-text" id="gRumusHelp">Variabel: <code>nilai_asli</code>, <code>kkm</code>, <code>batas_bawah</code>, <code>batas_atas</code>. Hanya dipakai untuk siswa dengan nilai asli di bawah KKM. Hasil dibulatkan dan tidak boleh mencapai KKM.</div></div>
   </div></div>
@@ -1396,7 +1503,7 @@ function loadRekap() {
   setTab('rek', state.rekap.tab);
   loadWithPick('rek', 'tableRekap', 'table', () => {
     if (el('tableRekap').dataset.loaded) showLoading('tableRekap', 'table', 6);
-    if (!el('rekapCharts').dataset.loaded) el('rekapCharts').innerHTML = `<div class="row g-4">${'<div class="col-lg-4"><div class="sk sk-card" style="height:300px"></div></div>'.repeat(3)}</div>`;
+    if (!el('rekapCharts').dataset.loaded) el('rekapCharts').innerHTML = `<div class="bento"><div class="lg-8"><div class="sk sk-card" style="height:340px"></div></div><div class="lg-4"><div class="sk sk-card" style="height:340px"></div></div></div>`;
     const p = rekapParams();
     if (p.rentang === 'kustom' && (!p.dari || !p.sampai)) { el('rekapCharts').innerHTML = ''; return showState('tableRekap', 'empty', { icon: 'bi-calendar-range', title: 'Pilih rentang tanggal', text: 'Isi tanggal awal dan akhir untuk rentang kustom.' }); }
     return callApi('getRekap', p).then(renderRekap);
@@ -1422,15 +1529,15 @@ function renderRekapCharts(d) {
   const sum = tot.H + tot.S + tot.I + tot.A || 1;
   const pct = k => Math.round(tot[k] / sum * 100);
   const ch = d.perubahanKeaktifan;
-  el('rekapCharts').innerHTML = `<div class="row g-4">
-    <div class="col-lg-4"><div class="panel h-100 mb-0"><div class="panel-head"><h2 class="section-title">Nilai Akhir per Siswa</h2><span class="kkm-pill">KKM: ${d.kkm}</span></div>
-      <div class="chart-box"><canvas id="rekBar" role="img" aria-label="Nilai akhir per siswa. ${d.siswa.filter(s => s.tuntas).length} tuntas, ${d.siswa.filter(s => !s.tuntas).length} hasil katrol."></canvas></div></div></div>
-    <div class="col-lg-4"><div class="panel h-100 mb-0"><div class="panel-head"><h2 class="section-title">Kehadiran</h2><span class="text-muted small">Total: ${formatAngka(d.siswa.length)} siswa</span></div>
+  el('rekapCharts').innerHTML = `<div class="bento">
+    <div class="tile lg-8"><div class="panel-head"><div><h2 class="section-title">Nilai Akhir per Siswa</h2><p class="panel-sub">Biru tuntas, merah hasil katrol</p></div><span class="kkm-pill">KKM ${d.kkm}</span></div>
+      <div class="chart-box"><canvas id="rekBar" role="img" aria-label="Nilai akhir per siswa. ${d.siswa.filter(s => s.tuntas).length} tuntas, ${d.siswa.filter(s => !s.tuntas).length} hasil katrol."></canvas></div></div>
+    <div class="tile lg-4"><div class="panel-head"><div><h2 class="section-title">Kehadiran</h2><p class="panel-sub">${formatAngka(d.siswa.length)} siswa dalam rentang ini</p></div></div>
       <div class="donut-wrap"><div class="donut" style="width:150px;height:150px"><canvas id="rekPie" role="img" aria-label="Kehadiran: hadir ${pct('H')}%, sakit ${pct('S')}%, izin ${pct('I')}%, alpa ${pct('A')}%"></canvas>
         <div class="donut-center"><b>${pct('H')}%</b><small>Hadir</small></div></div>
-        <ul class="donut-legend" style="min-width:140px">${['H', 'S', 'I', 'A'].map(k => `<li style="--sw: var(--chart-${k.toLowerCase()})"><span class="sw" style="border-radius:50%"></span><span class="lbl">${k} (${STATUS_NAMA[k]})</span><span class="val">${pct(k)}%</span></li>`).join('')}</ul></div></div></div>
-    <div class="col-lg-4"><div class="panel h-100 mb-0"><div class="panel-head"><h2 class="section-title">Tren Keaktifan per Tanggal</h2>${ch != null ? `<span class="trend-pill ${ch < 0 ? 'down' : ''}">${ch > 0 ? '+' : ''}${ch}%</span>` : ''}</div>
-      <div class="chart-box" id="rekLineBox"><canvas id="rekLine" role="img" aria-label="Tren rata-rata skor keaktifan per pertemuan"></canvas></div></div></div></div>`;
+        <ul class="donut-legend" style="min-width:140px">${['H', 'S', 'I', 'A'].map(k => `<li style="--sw: var(--chart-${k.toLowerCase()})"><span class="sw" style="border-radius:50%"></span><span class="lbl">${k} (${STATUS_NAMA[k]})</span><span class="val">${pct(k)}%</span></li>`).join('')}</ul></div></div>
+    <div class="tile"><div class="panel-head"><div><h2 class="section-title">Tren Keaktifan per Tanggal</h2><p class="panel-sub">Rata-rata skor keaktifan kelas tiap pertemuan</p></div>${ch != null ? `<span class="trend-pill ${ch < 0 ? 'down' : ''}">${ch > 0 ? '+' : ''}${ch}%</span>` : ''}</div>
+      <div class="chart-box" id="rekLineBox"><canvas id="rekLine" role="img" aria-label="Tren rata-rata skor keaktifan per pertemuan"></canvas></div></div></div>`;
   const kkm = d.kkm;
   renderChart('rekBar', () => ({
     type: 'bar',
@@ -1459,7 +1566,7 @@ function renderRekapTable() {
   if (!rows.length) return showState('tableRekap', 'empty', { icon: 'bi-search', title: 'Nama tidak ditemukan', text: `Tidak ada siswa dengan nama "${el('rekCari').value.trim()}" di kelas ini.`, actionLabel: 'Hapus pencarian', actionIcon: 'bi-x-lg', onAction: () => { el('rekCari').value = ''; renderRekapTable(); } });
   if (state.rekap.tab === 'hadir') {
     box.innerHTML = `<div class="table-card"><div class="table-responsive"><table class="table table-hover">
-      <thead><tr><th class="no-col">No</th><th>Nama Siswa</th>${['H', 'S', 'I', 'A'].map(k => `<th class="num">${k}</th>`).join('')}<th><span class="visually-hidden">Rincian</span></th></tr></thead>
+      <thead><tr><th class="no-col">No</th><th>Nama Siswa</th>${['H', 'S', 'I', 'A'].map(k => `<th class="num">${k}</th>`).join('')}<th aria-label="Rincian"></th></tr></thead>
       <tbody>${rows.map((s, i) => {
         const absen = s.absen || [];
         return `<tr><td class="no-col">${i + 1}</td><td class="cell-title" data-label="Nama"><span class="cell-main">${escapeHtml(s.nama)}</span></td>
@@ -1842,3 +1949,137 @@ async function jalankanMigrasi(btn) {
   } catch (e) { handleLoadError('migHasil', e, () => jalankanMigrasi(btn)); }
   finally { setBusy(btn, false); }
 }
+
+// ════════════════════════════════════════════════════════
+// BAGIAN 9: GERAK v3 — tekan, riak, timbul, geser, muncul, hitung naik
+// (hanya tampilan; tidak menyentuh data, API, atau login)
+// ════════════════════════════════════════════════════════
+function prefersReduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function pointerKasar() { return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); }
+function haptic(pola) { try { if (pointerKasar() && navigator.vibrate) navigator.vibrate(pola); } catch (e) { } }
+function hueOf(teks) { return [...String(teks || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7); }
+
+/** Transisi halaman (View Transitions API); browser lama langsung berganti. */
+function withViewTransition(fn) {
+  if (document.startViewTransition && !prefersReduced()) { try { document.startViewTransition(fn); return; } catch (e) { } }
+  fn();
+}
+
+/** Muncul berurutan: setiap [data-reveal] di halaman mendapat jeda bertingkat. */
+function reveal(root) {
+  if (!root || prefersReduced()) return;
+  const items = root.querySelectorAll('[data-reveal]');
+  items.forEach((x, i) => x.style.setProperty('--i', i));
+  root.classList.remove('is-revealing'); void root.offsetWidth; root.classList.add('is-revealing');
+  clearTimeout(root._revealT);
+  root._revealT = setTimeout(() => root.classList.remove('is-revealing'), 560 + items.length * 45);
+}
+
+/** Pantul kecil saat angka berubah karena aksi. */
+function pop(x) { if (!x) return; x.classList.remove('count-pop'); void x.offsetWidth; x.classList.add('count-pop'); }
+function popNav(id) {
+  const a = document.querySelector(`.bottom-nav [data-section="${id}"]`) || (!BOTTOM_NAV.includes(id) && document.querySelector('.bottom-nav button'));
+  if (a) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
+}
+
+/** Angka menghitung naik dari nilai terakhir yang tampil (tidak mengulang dari 0 saat kembali ke menu). */
+const _angkaTampil = {};
+function countUp(x, ke, { desimal = 0, akhiran = '', kunci = '' } = {}) {
+  if (!x) return;
+  const dari = kunci in _angkaTampil ? _angkaTampil[kunci] : 0;
+  if (kunci) _angkaTampil[kunci] = ke;
+  const tulis = v => { x.textContent = (desimal ? formatDesimal(v, desimal) : formatAngka(Math.round(v))) + akhiran; };
+  if (prefersReduced() || dari === ke) return tulis(ke);
+  const t0 = performance.now(), dur = 900, ease = t => 1 - Math.pow(1 - t, 3);
+  cancelAnimationFrame(x._raf);
+  const langkah = now => { const p = Math.min(1, (now - t0) / dur); tulis(p < 1 ? dari + (ke - dari) * ease(p) : ke); if (p < 1) x._raf = requestAnimationFrame(langkah); };
+  tulis(dari); x._raf = requestAnimationFrame(langkah);
+}
+/** Hidupkan semua [data-count] dan cincin .ring di dalam root. */
+function hidupkanAngka(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-count]').forEach((x, i) => countUp(x, Number(x.dataset.count), { desimal: Number(x.dataset.dec || 0), akhiran: x.dataset.suffix || '', kunci: root.id + ':' + i }));
+  root.querySelectorAll('.ring .value[data-offset]').forEach((c, i) => {
+    const k = root.id + ':ring' + i, ke = c.dataset.offset;
+    if (k in _angkaTampil || prefersReduced()) { c.style.transition = 'none'; c.setAttribute('stroke-dashoffset', _angkaTampil[k] || ke); void c.getBoundingClientRect(); c.style.transition = ''; }
+    _angkaTampil[k] = ke;
+    requestAnimationFrame(() => requestAnimationFrame(() => c.setAttribute('stroke-dashoffset', ke)));
+  });
+}
+
+/** Indikator yang bergeser: sidebar, navigasi bawah, dan tab garis. */
+function indikator(wadah, kelas) {
+  let ind = wadah.querySelector(':scope > .' + kelas);
+  if (!ind) {
+    ind = document.createElement(wadah.tagName === 'UL' ? 'li' : 'span');
+    ind.className = kelas; ind.setAttribute('aria-hidden', 'true');
+    wadah.prepend(ind);
+  }
+  return ind;
+}
+function letakkan(ind, wadah, gaya) {
+  if (!ind.dataset.ok) { ind.style.transition = 'none'; Object.assign(ind.style, gaya); void ind.offsetWidth; ind.style.transition = ''; ind.dataset.ok = '1'; }
+  else Object.assign(ind.style, gaya);
+  wadah.classList.add('has-ind');
+}
+function updateIndicators() {
+  const sb = document.querySelector('.sidebar-nav');
+  if (sb) {
+    const a = sb.querySelector('.nav-link.active'), ind = indikator(sb, 'nav-indicator');
+    if (a && a.parentElement.offsetParent) letakkan(ind, sb, { transform: `translateY(${a.parentElement.offsetTop}px)` });
+    else sb.classList.remove('has-ind');
+  }
+  const bn = document.querySelector('.bottom-nav');
+  if (bn) {
+    const a = bn.querySelector('a.active, button.active'), ind = indikator(bn, 'nav-indicator');
+    if (a && getComputedStyle(bn).display !== 'none') letakkan(ind, bn, { width: a.offsetWidth + 'px', transform: `translateX(${a.offsetLeft}px)` });
+    else bn.classList.remove('has-ind');
+  }
+  document.querySelectorAll('.tabs-line').forEach(t => {
+    const b = t.querySelector('button[aria-selected="true"]'), ind = indikator(t, 'tab-ind');
+    if (b && t.offsetParent) letakkan(ind, t, { width: b.offsetWidth + 'px', transform: `translateX(${b.offsetLeft}px)` });
+  });
+}
+const aturIndikator = (() => { let raf = 0; return () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; updateIndicators(); }); }; })();
+
+/** Riak di titik sentuh (tombol, chip, menu, baris). */
+let _titikKetuk = null;
+function initRipple() {
+  document.addEventListener('pointerdown', e => {
+    _titikKetuk = { x: e.clientX, y: e.clientY };
+    const host = e.target.closest('.btn, .chip, .tog, .bottom-nav a, .bottom-nav button, .sidebar-nav .nav-link, .btn-side, .list-row.is-clickable, .tabs-line button, .page-link');
+    if (!host || prefersReduced() || host.disabled) return;
+    host.classList.add('ripple-host');
+    const r = host.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
+    const sp = document.createElement('span');
+    sp.className = 'ripple'; sp.setAttribute('aria-hidden', 'true');
+    Object.assign(sp.style, { width: size + 'px', height: size + 'px', left: e.clientX - r.left - size / 2 + 'px', top: e.clientY - r.top - size / 2 + 'px' });
+    host.appendChild(sp);
+    setTimeout(() => sp.remove(), 650);
+  }, { passive: true });
+}
+/** Sorotan cahaya mengikuti kursor (desktop). */
+function initSpotlight() {
+  if (pointerKasar()) return;
+  let raf = 0;
+  document.addEventListener('pointermove', e => {
+    const k = e.target.closest && e.target.closest('.spotlight');
+    if (!k || raf) return;
+    raf = requestAnimationFrame(() => { const r = k.getBoundingClientRect(); k.style.setProperty('--mx', e.clientX - r.left + 'px'); k.style.setProperty('--my', e.clientY - r.top + 'px'); raf = 0; });
+  }, { passive: true });
+}
+/** Topbar kaca mendapat bayangan saat halaman digulir. */
+function initScrollShadow() {
+  const tb = document.querySelector('.topbar'); if (!tb) return;
+  const cek = () => tb.classList.toggle('is-scrolled', scrollY > 4);
+  addEventListener('scroll', cek, { passive: true }); cek();
+}
+function initGerak() {
+  initRipple(); initSpotlight(); initScrollShadow();
+  const mo = new MutationObserver(aturIndikator);
+  document.querySelectorAll('.sidebar-nav, .bottom-nav, .tabs-line').forEach(w => mo.observe(w, { attributes: true, subtree: true, attributeFilter: ['class', 'aria-selected', 'hidden'] }));
+  addEventListener('resize', debounce(updateIndicators, 120));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateIndicators);
+  updateIndicators();
+}
+document.addEventListener('DOMContentLoaded', initGerak);

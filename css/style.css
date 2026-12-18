@@ -1584,7 +1584,7 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
 .cad-list .lr-main { flex: 1 1 150px; min-width: 0; }
 .cad-list .cad-aksi { display: flex; gap: var(--space-2); margin-left: auto; }
 
-.modal .btn-close { width: 44px; height: 44px; padding: 0; margin: -8px -8px -8px auto; background-size: 14px; }
+.modal .btn-close { width: 44px; height: 44px; padding: 0; margin: -8px -8px -8px auto; background-size: 14px; flex: none; }
 .tbl-teks td { white-space: normal; overflow-wrap: anywhere; }
 .tbl-teks td .badge-st { margin: 2px 0; }
 @media (max-width: 767.98px) { .tbl-teks td { text-align: left; } .tbl-teks td > * { min-width: 0; } }
@@ -1678,3 +1678,49 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
 @media (min-width: 1200px) {
   .tbl-nilai.has-tugas th:nth-child(2), .tbl-nilai.has-tugas td.cell-title { position: sticky; left: 0; z-index: 1; background: var(--bg-card); }
 }
+/* v1.4.1 "Pilih semua" absensi untuk HP (di laptop ada di kepala tabel) */
+.abs-pilih-hp { display: none; }
+@media (max-width: 767.98px) {
+  .abs-pilih-hp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); min-height: 52px; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--border-color); border-radius: var(--card-radius); background: var(--bg-card); box-shadow: var(--shadow-1); cursor: pointer; }
+  .abs-pilih-hp .form-check-input { width: 24px; height: 24px; margin: 0; flex: none; cursor: pointer; }
+  .abs-pilih-hp span { flex: 1 1 auto; }
+  .abs-pilih-hp small { flex: 1 1 100%; padding-left: calc(24px + var(--space-3)); color: var(--text-secondary); font-size: var(--fs-xs); margin-top: -4px; }
+}
+.adj-batas { display: flex; gap: 6px; margin-top: 4px; color: var(--st-s-text); font-size: var(--fs-xs); }
+/* v1.4.2 mode katrol */
+.grade-pill.tuntas-katrol { background: var(--st-s-soft); color: var(--st-s-text); }
+.nb-adj { row-gap: var(--space-3); }
+.mode-pilih { display: grid; gap: var(--space-2); }
+.mode-opt { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-lg); cursor: pointer; }
+.mode-opt:has(input:checked) { border-color: var(--accent-2); background: rgba(var(--accent-2-rgb), .08); }
+.mode-opt input { margin-top: 4px; width: 20px; height: 20px; flex: none; accent-color: var(--accent-2); }
+.mode-opt b { display: inline; } .mode-opt small { display: block; color: var(--text-secondary); font-size: var(--fs-xs); margin-top: 2px; }
+.mk-scroll { max-height: 300px; overflow-y: auto; }
+.mk-tabel tr.pilih-adil .col-tuntas, .mk-tabel tr.pilih-tuntas .col-adil { opacity: .55; }
+/* v1.4.3 tampilan siswa (kelas contoh) */
+.grade-pill.remidi { background: var(--st-a-soft); color: var(--st-a-text); }
+
+/* ══ v1.5 ABK, kunci nilai, riwayat, impor nilai, bobot per kelas ══ */
+.nilai-alat { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
+.nilai-alat-btn { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+@media (max-width: 575.98px) { .nilai-alat-btn .btn { flex: 1 1 100%; } }
+.kunci-banner { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3);
+  border-radius: var(--card-radius); background: var(--st-s-soft); color: var(--st-s-text); font-size: var(--fs-sm); border: 1px solid rgba(0,0,0,.04); }
+.kunci-banner .bi { font-size: 1.1rem; margin-top: 1px; }
+.nilai-alat .kunci-banner { margin-bottom: 0; }
+.is-terkunci .table-card, .table-card.is-terkunci, .nilai-bar.is-terkunci { opacity: .72; }
+.is-terkunci .table-card input, .table-card.is-terkunci input { cursor: not-allowed; }
+.badge-abk { font-size: var(--fs-xs); vertical-align: middle; }
+.btn-icon.has-abk { color: var(--danger); }
+.riwayat-nilai { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 420px; overflow-y: auto; }
+.riwayat-nilai li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--bg-secondary); font-size: var(--fs-sm); }
+.riwayat-nilai small { display: block; color: var(--text-secondary); font-size: var(--fs-xs); }
+.rn-waktu { color: var(--text-secondary); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.rn-ubah { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 575.98px) { .riwayat-nilai li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.pk-total.ok { color: var(--success); font-weight: 600; } .pk-total.bad { color: var(--danger); font-weight: 600; }
+/* v1.5: 5 tombol aksi siswa → boleh dua baris agar tabel kelas tidak meluber */
+.tbl-siswa td.text-end { white-space: normal; }
+.tbl-siswa .row-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 150px; margin-left: auto; }
+@media (max-width: 575.98px) { .tbl-siswa .row-actions { max-width: none; justify-content: flex-start; } }

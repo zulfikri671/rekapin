@@ -1947,3 +1947,21 @@ body.pj-buka { overflow: hidden; }
 }
 .btn-proyektor { flex: 0 0 auto; min-height: var(--tap); }
 @media (max-width: 575.98px) { .btn-proyektor, .btn-acak { flex: 1 1 calc(50% - var(--space-3)); } .akt-bar .info-note { flex-basis: 100%; } }
+
+/* v1.6.1 Sidebar laptop berlayar pendek: logo & semester tidak terpotong.
+   Kepala dan kaki tidak menyusut; bila tetap tidak muat, hanya daftar menu yang bisa digulir. */
+@media (min-width: 992px) {
+  .sidebar-header, .sidebar-footer { flex: none; }
+  .sidebar-header .app-mark { flex: none; }
+  .sidebar-nav { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .sidebar-nav::-webkit-scrollbar { display: none; }
+  #semesterLabel { overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 992px) and (max-height: 700px) {
+  .sidebar-header { padding: 12px 6px 10px; }
+  .sidebar-nav .nav-link { min-height: 40px; margin-bottom: 2px; }
+  .sidebar-nav .nav-indicator { height: 40px; }
+  .sidebar-footer { padding: 6px 0 10px; gap: 2px; }
+  .sidebar-footer .btn-side { min-height: 40px; }
+  #semesterLabel { font-size: 12px; padding-top: 2px !important; }
+}

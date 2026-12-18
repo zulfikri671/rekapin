@@ -11,7 +11,7 @@ function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t =
 // ════════════════════════════════════════════════════════
 // BAGIAN 0: TRANSPORT — Jalur B (fetch POST text/plain → GAS /exec)
 // ════════════════════════════════════════════════════════
-const APP_VERSI = '1.6.0';
+const APP_VERSI = '1.6.1';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.GAS_API_URL || /GANTI|XXXX/.test(CFG.GAS_API_URL);
 const USE_HASH = true;
@@ -171,7 +171,16 @@ const Data = {
 };
 
 /** Data yang pasti tidak berubah oleh aksi tulis tertentu (tidak perlu diambil ulang). Selain ini: wajib ambil baru. */
-const TULIS_TETAP = (() => { const t = ['getKelasMapel', 'getSiswaKelas', 'getPengaturan', 'getAllConfig']; return { saveAbsensi: t, saveKeaktifan: t, saveNilai: t, saveAgenda: ['getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getRekap', 'getAllConfig'] }; })();
+const TULIS_TETAP = (() => {
+  const t = ['getKelasMapel', 'getSiswaKelas', 'getPengaturan', 'getAllConfig', 'getJadwal'], tc = t.concat(['getCapaian']);
+  // v1.6.1: data yang tidak berubah karena CP/TP/kalimat deskripsi/penyedia AI
+  const luarCP = t.concat(['getAbsensi', 'getKeaktifan', 'getJurnal', 'getDaftarJurnal', 'getRemedial', 'getRekap', 'getDashboardData', 'getRiwayatNilai', 'getBandingKelas', 'getPemeliharaan', 'getDataContoh', 'previewModeKatrol']);
+  const luarAI = luarCP.concat(['getNilai', 'getDeskripsiKelas', 'getRaporSiswa']);
+  return { saveAbsensi: tc, saveKeaktifan: tc, saveNilai: tc, saveJurnal: tc, deleteJurnal: tc, saveRemedial: tc, saveTugas: t, deleteTugas: t, savePenyesuaian: tc, saveModeKatrol: tc, kunciNilai: tc,
+    saveAgenda: ['getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getRekap', 'getAllConfig', 'getJadwal', 'getCapaian'],
+    saveCP: luarCP, deleteCP: luarCP, saveTP: luarCP, simpanTPBanyak: luarCP, deleteTP: luarCP, saveDeskripsiTemplate: luarCP.concat(['getNilai']),
+    'ai.simpan': luarAI, 'ai.kunci': luarAI, 'ai.hapus': luarAI };
+})();
 /** Satu pintu untuk semua layar: baca lewat cache SWR, tulis langsung (dengan _sesudah bila perlu). */
 function callApi(fn, params, o) { return BACA.has(fn) ? Data.ambil(fn, params || {}, o || {}) : API.panggil(fn, params || {}, o || {}); }
 
@@ -1730,9 +1739,10 @@ async function submitNilai() {
     : { idSiswa: s.id, tugas: s.tugas, uts: s.uts, uas: s.uas });
   if (TL.length) state.nilai.siswa.forEach(s => { s.tugas = rataTugasSiswa(s, din); });
   try {
-    const r = await callApi('saveNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, items });
+    const kunciN = { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel };
+    const r = await callApi('saveNilai', { ...kunciN, items }, { sesudah: [['getNilai', kunciN]] });
     state.nilai.original = JSON.stringify(state.nilai.siswa); state.nilai.dirty = false;
-    Data.isi('getNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }, { ...(state.nilai.asal || {}), siswa: JSON.parse(state.nilai.original), tugasList: state.nilai.tugasList, penyesuaian: state.nilai.penyesuaian });
+    if (r && r.__antre) Data.isi('getNilai', kunciN, { ...(state.nilai.asal || {}), siswa: JSON.parse(state.nilai.original), tugasList: state.nilai.tugasList, penyesuaian: state.nilai.penyesuaian });
     if (r && r.__antre) setSaveChip('nilSave', 'antre');
     else { setSaveChip('nilSave', 'ok'); showToast('Nilai disimpan', `${items.length} siswa · nilai akhir dihitung ulang`, 'success'); segarkanHasilSetelahSimpan(); }
   } catch (e) {
@@ -1914,6 +1924,7 @@ function loadRekap() {
     if (!el('rekapCharts').dataset.loaded) el('rekapCharts').innerHTML = `<div class="bento"><div class="lg-8"><div class="sk sk-card" style="height:340px"></div></div><div class="lg-4"><div class="sk sk-card" style="height:340px"></div></div></div>`;
     const p = rekapParams();
     if (p.rentang === 'kustom' && (!p.dari || !p.sampai)) { el('rekapCharts').innerHTML = ''; return showState('tableRekap', 'empty', { icon: 'bi-calendar-range', title: 'Pilih rentang tanggal', text: 'Isi tanggal awal dan akhir untuk rentang kustom.' }); }
+    if (!kelasContoh()) Data.prefetch([['getBandingKelas', { idMapel: p.idMapel }]], true);   // ikut batch yang sama dengan getRekap
     return callApi('getRekap', p).then(renderRekap);
   }).then(() => { if (el('tableRekap').querySelector('.state-box.error, .state-box.forbidden')) { state.rekap.data = null; el('rekapCharts').innerHTML = ''; el('rekapExportCount').innerHTML = ''; } });
   updateResetLink();
@@ -2201,6 +2212,7 @@ function masukAplikasi(awal) {
   el('loginScreen').hidden = true;
   navigateTo(awal || 'dashboard', { initial: true, force: true });
   Data.prefetch([['getKelasMapel', {}], ['getPengaturan', {}], ['getJadwal', {}]]);     // menu yang hampir pasti dibuka
+  setTimeout(prefetchHalamanUtama, 1200);                                                 // v1.6.1: data Absensi/Keaktifan/Nilai/CP/Rekap
   Outbox.tampil(); Outbox.kirim();                                                        // kirim perubahan yang tersimpan di HP
 }
 function tampilkanLogin(pesan) {
@@ -2277,16 +2289,16 @@ async function keluar(semua) {
 }
 
 /* ---------- Prefetch: data halaman diambil saat jari/kursor mendekati menu ---------- */
-function muatHalaman(id) {
-  const p = state.pick;
+function muatHalaman(id, p = state.pick) {
   switch (id) {
     case 'dashboard': return [['getDashboardData', {}]];
     case 'kelasMapel': return [['getKelasMapel', {}]];
     case 'pengaturan': return [['getPengaturan', {}]];
-    case 'absensi': return p.idKelas ? [['getAbsensi', { idKelas: p.idKelas, idMapel: p.idMapel, tanggal: el('absTanggal').value || isoToday() }]] : [['getKelasMapel', {}]];
+    case 'absensi': return p.idKelas ? [['getAbsensi', { idKelas: p.idKelas, idMapel: p.idMapel, tanggal: el('absTanggal').value || isoToday() }], ['getSiswaKelas', { idKelas: p.idKelas }], ['getJurnal', { idKelas: p.idKelas, idMapel: p.idMapel, tanggal: el('absTanggal').value || isoToday() }]] : [['getKelasMapel', {}]];
     case 'keaktifan': return p.idKelas ? [['getKeaktifan', { idKelas: p.idKelas, idMapel: p.idMapel, tanggal: el('aktTanggal').value || isoToday() }]] : [['getKelasMapel', {}]];
     case 'nilai': return p.idKelas ? [['getNilai', { idKelas: p.idKelas, idMapel: p.idMapel }]] : [['getKelasMapel', {}]];
-    case 'rekap': return p.idKelas ? [['getRekap', rekapParams()]] : [['getKelasMapel', {}]];
+    case 'rekap': return p.idKelas && state.rekap.rentang !== 'kustom' ? [['getRekap', { idKelas: p.idKelas, idMapel: p.idMapel, rentang: state.rekap.rentang }], ['getBandingKelas', { idMapel: p.idMapel }]] : [['getKelasMapel', {}]];
+    case 'capaian': return [['getCapaian', { idMapel: state.cp.idMapel || p.idMapel || '' }]];
     default: return [];
   }
 }
@@ -2878,7 +2890,8 @@ function openRemedialForm(s, jenis, sesudah) {
       if (err || (v === '' && rec.nilai == null)) { setFieldError(el('rfNilai'), err || 'Isi nilai 0–100.'); return; }
       setBusy(btn, true);
       try {
-        await callApi('saveRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, idSiswa: s.id, jenis, nilai: v === '' ? null : Number(v.replace(',', '.')), tanggal: el('rfTgl').value, catatan: el('rfCat').value.trim() });
+        await callApi('saveRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel, idSiswa: s.id, jenis, nilai: v === '' ? null : Number(v.replace(',', '.')), tanggal: el('rfTgl').value, catatan: el('rfCat').value.trim() },
+          { sesudah: [['getRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }], ['getNilai', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }]] });
         m.hide(); showToast(v === '' ? 'Catatan dihapus' : (jenis === 'remedial' ? 'Remedial dicatat' : 'Pengayaan dicatat'), s.nama, 'success'); loadRemedial(); if (sesudah) sesudah();
       } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
@@ -2993,7 +3006,7 @@ function openStatusSiswa(id) {
   if (s.aktif === false) {
     return confirmDialog({ title: `Aktifkan lagi ${s.nama}?`, message: 'Siswa kembali muncul di absensi, keaktifan, dan nilai kelas ini.', confirmLabel: 'Aktifkan', danger: false }).then(async ok => {
       if (!ok) return;
-      try { await callApi('setStatusSiswa', { id: s.id, status: 'aktif' }); showToast('Siswa aktif lagi', s.nama, 'success'); loadKelasMapel(); } catch (e) { handleWriteError(e); }
+      try { await callApi('setStatusSiswa', { id: s.id, status: 'aktif' }, { sesudah: [['getKelasMapel', {}], ['getSiswaKelas', { idKelas: state.selectedKelas }]] }); showToast('Siswa aktif lagi', s.nama, 'success'); loadKelasMapel(); } catch (e) { handleWriteError(e); }
     });
   }
   openFormModal({
@@ -3006,7 +3019,7 @@ function openStatusSiswa(id) {
       const alasan = el('nsAlasan').value.trim();
       if (!alasan) { setFieldError(el('nsAlasan'), 'Tulis alasan singkat.'); return; }
       setBusy(btn, true);
-      try { await callApi('setStatusSiswa', { id: s.id, status: 'nonaktif', alasan }); m.hide(); showToast('Siswa dinonaktifkan', `${s.nama} · ${alasan}`, 'success'); loadKelasMapel(); }
+      try { await callApi('setStatusSiswa', { id: s.id, status: 'nonaktif', alasan }, { sesudah: [['getKelasMapel', {}], ['getSiswaKelas', { idKelas: state.selectedKelas }]] }); m.hide(); showToast('Siswa dinonaktifkan', `${s.nama} · ${alasan}`, 'success'); loadKelasMapel(); }
       catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
   });
@@ -3154,7 +3167,7 @@ function openTugasForm(t = null) {
       if (!judul) { setFieldError(el('tgJudul'), 'Isi judul tugas.'); return; }
       setBusy(btn, true);
       try {
-        await callApi('saveTugas', { ...nilKey(), id: t ? t.id : null, judul, catatan: el('tgCatatan').value.trim(), tanggal: el('tgTgl').value, ...(el('tgTP') ? { idTP: el('tgTP').value } : {}) });
+        await callApi('saveTugas', { ...nilKey(), id: t ? t.id : null, judul, catatan: el('tgCatatan').value.trim(), tanggal: el('tgTgl').value, ...(el('tgTP') ? { idTP: el('tgTP').value } : {}) }, { sesudah: [['getNilai', nilKey()]] });
         m.hide(); showToast(t ? 'Tugas diubah' : 'Kolom tugas ditambahkan', judul, 'success'); loadNilai();
       } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
@@ -3206,7 +3219,7 @@ function openPenyesuaian() {
       if (v !== 0 && alasan.length < 3) { setFieldError(el('pjAlasan'), 'Tulis alasan singkat.'); return; }
       setBusy(btn, true);
       try {
-        const r = await callApi('savePenyesuaian', { ...nilKey(), poin: v, alasan });
+        const r = await callApi('savePenyesuaian', { ...nilKey(), poin: v, alasan }, { sesudah: [['getNilai', nilKey()]] });
         const ef = r.efektif ?? v;
         m.hide(); showToast(v === 0 ? 'Penyesuaian dikembalikan ke 0' : `Semua siswa ${ef > 0 ? 'naik' : ef < 0 ? 'turun' : 'tetap,'} ${formatDesimal(Math.abs(ef))} poin`,
           ef !== v ? `Diminta ${formatDesimal(v)}, dibatasi agar nilai tertinggi tepat ${v > 0 ? '100' : '0'}.` : 'Nilai akhir dihitung ulang.', ef !== v ? 'warning' : 'success');
@@ -3238,7 +3251,7 @@ async function openModeKatrol() {
       const mode = form.querySelector('input[name=mkMode]:checked').value;
       setBusy(btn, true);
       try {
-        const r = await callApi('saveModeKatrol', { ...nilKey(), mode, min: el('mkMin').value.trim(), max: el('mkMax').value.trim() });
+        const r = await callApi('saveModeKatrol', { ...nilKey(), mode, min: el('mkMin').value.trim(), max: el('mkMax').value.trim() }, { sesudah: [['getNilai', nilKey()]] });
         m.hide(); showToast(mode === 'tuntas' ? `Rentang nilai ${r.min}–${r.max} aktif` : 'Kembali ke mode adil', mode === 'tuntas' ? 'Urutan siswa tetap.' : 'Nilai akhir dihitung ulang.', 'success'); loadNilai();
       } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
@@ -3293,7 +3306,7 @@ function openAbkSiswa(id) {
       const aktif = el('abkAktif').checked, k = Number(el('abkKkm').value);
       if (aktif && !(k >= 1 && k <= 100)) { setFieldError(el('abkKkm'), 'Isi KKM 1–100.'); return; }
       setBusy(btn, true);
-      try { await callApi('setPenilaianKhusus', { id: s.id, aktif, kkmKhusus: aktif ? k : null }); m.hide(); showToast(aktif ? 'Penilaian khusus disimpan' : 'Penilaian khusus dihapus', s.nama + (aktif ? ' · KKM ' + k : ''), 'success'); loadKelasMapel(); }
+      try { await callApi('setPenilaianKhusus', { id: s.id, aktif, kkmKhusus: aktif ? k : null }, { sesudah: [['getKelasMapel', {}], ['getSiswaKelas', { idKelas: state.selectedKelas }]] }); m.hide(); showToast(aktif ? 'Penilaian khusus disimpan' : 'Penilaian khusus dihapus', s.nama + (aktif ? ' · KKM ' + k : ''), 'success'); loadKelasMapel(); }
       catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
   });
@@ -3307,7 +3320,7 @@ async function kunciNilaiUI() {
       bodyHtml: `<p>Setelah dikunci, nilai, tugas, remedial, penyesuaian, absensi, dan keaktifan kelas ini <b>tidak bisa diubah</b> sampai kuncinya dibuka. Cocok setelah nilai dikirim ke wali kelas atau rapor dicetak.</p>
         <label class="form-label" for="knAlasan">Keterangan <span class="text-muted">(opsional)</span></label><input class="form-control" id="knAlasan" maxlength="100" placeholder="Contoh: Nilai rapor sudah dikirim ke wali kelas">`,
       onSubmit: async (form, btn, m) => { setBusy(btn, true);
-        try { await callApi('kunciNilai', { ...nilKey(), kunci: true, alasan: el('knAlasan').value.trim() }); m.hide(); showToast('Nilai dikunci', 'Kelas ini aman dari perubahan tidak sengaja.', 'success'); loadNilai(); }
+        try { await callApi('kunciNilai', { ...nilKey(), kunci: true, alasan: el('knAlasan').value.trim() }, { sesudah: [['getNilai', nilKey()]] }); m.hide(); showToast('Nilai dikunci', 'Kelas ini aman dari perubahan tidak sengaja.', 'success'); loadNilai(); }
         catch (e) { handleWriteError(e); } finally { setBusy(btn, false); } } });
     return;
   }
@@ -3318,7 +3331,7 @@ async function kunciNilaiUI() {
     onSubmit: async (form, btn, m) => {
       if (el('knKonf').value.trim().toUpperCase() !== 'BUKA') { setFieldError(el('knKonf'), 'Ketik BUKA.'); return; }
       setBusy(btn, true);
-      try { await callApi('kunciNilai', { ...nilKey(), kunci: false, konfirmasi: 'BUKA', alasan: el('knAlasan').value.trim() }); m.hide(); showToast('Kunci dibuka', 'Nilai bisa diubah lagi.', 'success'); loadNilai(); }
+      try { await callApi('kunciNilai', { ...nilKey(), kunci: false, konfirmasi: 'BUKA', alasan: el('knAlasan').value.trim() }, { sesudah: [['getNilai', nilKey()]] }); m.hide(); showToast('Kunci dibuka', 'Nilai bisa diubah lagi.', 'success'); loadNilai(); }
       catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     } });
 }
@@ -3363,7 +3376,7 @@ function imporNilaiUI() {
     onSubmit: async (form, btn, m) => {
       if (!token) return showToast('Pilih berkas dulu', 'Nilai diperiksa sebelum disimpan.', 'warning');
       setBusy(btn, true);
-      try { const r = await callApi('simpanImporNilai', { token }, { batasMs: 120000 }); m.hide(); showToast(`${r.jumlah} nilai diimpor`, 'Tercatat di riwayat perubahan sebagai "Impor Excel".', 'success'); loadNilai(); }
+      try { const r = await callApi('simpanImporNilai', { token }, { batasMs: 120000, sesudah: [['getNilai', nilKey()]] }); m.hide(); showToast(`${r.jumlah} nilai diimpor`, 'Tercatat di riwayat perubahan sebagai "Impor Excel".', 'success'); loadNilai(); }
       catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     } });
   const save = el('formModalSave'); save.disabled = true;
@@ -3450,7 +3463,7 @@ Object.assign(ACTIONS, {
   'jurnal-simpan': b => simpanJurnal(b),
   'jurnal-hapus': async () => {
     if (!await confirmDialog({ title: 'Hapus jurnal pertemuan ini?', message: formatTglPanjang(absKey().tanggal), confirmLabel: 'Hapus jurnal' })) return;
-    try { await callApi('deleteJurnal', absKey()); showToast('Jurnal dihapus', '', 'success'); loadJurnal(); } catch (e) { handleWriteError(e); }
+    try { await callApi('deleteJurnal', absKey(), { sesudah: [['getJurnal', absKey()]] }); showToast('Jurnal dihapus', '', 'success'); loadJurnal(); } catch (e) { handleWriteError(e); }
   },
   'panggil-acak': () => openPemanggilAcak(),
   'rem-filter': b => { state.remFilter = b.dataset.f; renderRemedial(state.remedial); },
@@ -3471,7 +3484,7 @@ Object.assign(ACTIONS, {
   'hapus-tugas': async b => {
     const t = state.nilai.tugasList.find(x => x.id === b.dataset.id); bootstrap.Modal.getInstance(el('formModal'))?.hide();
     if (!await confirmDialog({ title: `Hapus kolom ${t.kode} · ${t.judul}?`, message: 'Nilai semua siswa untuk tugas ini ikut terhapus dan rata-rata tugas dihitung ulang.', confirmLabel: 'Hapus kolom' })) return;
-    try { await callApi('deleteTugas', { id: t.id }); showToast('Kolom tugas dihapus', t.judul, 'success'); loadNilai(); } catch (e) { handleWriteError(e); }
+    try { await callApi('deleteTugas', { id: t.id }, { sesudah: [['getNilai', nilKey()]] }); showToast('Kolom tugas dihapus', t.judul, 'success'); loadNilai(); } catch (e) { handleWriteError(e); }
   },
   'tugas-belum': b => tugasBelumModal(b.dataset.id),
   'penyesuaian': () => openPenyesuaian(),
@@ -3618,7 +3631,7 @@ function susunBarisNilai(status) {
 /** Sesudah simpan: ambil nilai akhir, katrol, dan status resmi dari server tanpa menggambar ulang tabel. */
 function segarkanHasilSetelahSimpan() {
   const key = nilKey();
-  callApi('getNilai', key, { paksa: true, diam: true }).then(d => {
+  callApi('getNilai', key, { diam: true }).then(d => {                 // biasanya sudah terisi oleh _sesudah saveNilai (0 panggilan)
     if (state.nilai.dirty || state.current !== 'nilai' || key.idKelas !== state.pick.idKelas || !d || !d.siswa) return;
     const h = Object.fromEntries(d.siswa.map(x => [x.id, x.hasil]));
     state.nilai.siswa.forEach(sw => { if (h[sw.id] !== undefined) sw.hasil = h[sw.id]; });
@@ -3744,11 +3757,12 @@ PAGE_TITLES.capaian = 'CP & TP';
 SECTION_LOADERS.capaian = loadCapaian;
 state.cp = { idMapel: '', tab: 'tp', idKelas: '', data: null, dk: null };
 const ELEMEN_MTK = ['Bilangan', 'Aljabar', 'Pengukuran', 'Geometri', 'Analisis Data dan Peluang'];
+const cpKunci = () => ({ idMapel: state.cp.idMapel || state.pick.idMapel || '' });
 function loadCapaian() {
   setTab('cp', state.cp.tab);
   const box = el('cpBody');
   if (!box.dataset.loaded) showLoading('cpBody', 'list', 5);
-  return callApi('getCapaian', { idMapel: state.cp.idMapel || state.pick.idMapel || '' }).then(renderCapaian).catch(err => handleLoadError('cpBody', err, loadCapaian));
+  return callApi('getCapaian', cpKunci()).then(renderCapaian).catch(err => handleLoadError('cpBody', err, loadCapaian));
 }
 function renderCapaian(d) {
   state.cp.data = d; state.cp.idMapel = d.idMapel;
@@ -3818,7 +3832,7 @@ function openCPForm(c = null) {
       if (teks.length < 20) { setFieldError(el('cpTeks'), 'Tempel teks CP (minimal 20 huruf).'); return; }
       setBusy(btn, true);
       try {
-        await callApi('saveCP', { id: c ? c.id : null, idMapel: d.idMapel, elemen: el('cpElemen').value.trim(), fase: el('cpFase').value, teks });
+        await callApi('saveCP', { id: c ? c.id : null, idMapel: d.idMapel, elemen: el('cpElemen').value.trim(), fase: el('cpFase').value, teks }, { sesudah: [['getCapaian', cpKunci()]] });
         m.hide(); showToast(c ? 'CP diubah' : 'CP ditambahkan', el('cpElemen').value.trim(), 'success'); loadCapaian();
       } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
@@ -3840,7 +3854,7 @@ function openTPForm(t = null) {
       if (des.length < 10) { setFieldError(el('tpDes'), 'Tulis tujuan pembelajaran (minimal 10 huruf).'); return; }
       setBusy(btn, true);
       try {
-        await callApi('saveTP', { id: t ? t.id : null, idMapel: d.idMapel, deskripsi: des, frasa: el('tpFrasa').value.trim(), tingkat: el('tpTingkat').value, semester: el('tpSem').value, idCP: el('tpCP').value });
+        await callApi('saveTP', { id: t ? t.id : null, idMapel: d.idMapel, deskripsi: des, frasa: el('tpFrasa').value.trim(), tingkat: el('tpTingkat').value, semester: el('tpSem').value, idCP: el('tpCP').value }, { sesudah: [['getCapaian', cpKunci()]] });
         m.hide(); showToast(t ? 'TP diubah' : 'TP ditambahkan', '', 'success'); loadCapaian();
       } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
@@ -3897,7 +3911,7 @@ function openTurunkan(c) {
       if (!items.length) return showToast('Centang minimal satu TP', '', 'warning');
       if (items.some(x => x.deskripsi.length < 10)) return showToast('Ada TP yang terlalu pendek', 'Lengkapi atau hapus centangnya.', 'warning');
       setBusy(btn, true);
-      try { const r = await callApi('simpanTPBanyak', { idMapel: d.idMapel, idCP: c.id, items }); m.hide(); showToast(r.jumlah + ' TP disimpan', 'Pilih TP ini saat menambah kolom tugas di menu Nilai.', 'success'); loadCapaian(); }
+      try { const r = await callApi('simpanTPBanyak', { idMapel: d.idMapel, idCP: c.id, items }, { sesudah: [['getCapaian', cpKunci()]] }); m.hide(); showToast(r.jumlah + ' TP disimpan', 'Pilih TP ini saat menambah kolom tugas di menu Nilai.', 'success'); loadCapaian(); }
       catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
     }
   });
@@ -4015,7 +4029,7 @@ Object.assign(ACTIONS, {
   'cp-hapus': async b => {
     const c = findBy(state.cp.data.cp, b.dataset.id);
     if (!await confirmDialog({ title: `Hapus CP ${c.elemen || ''}?`, message: c.jumlahTP ? `${c.jumlahTP} TP dari CP ini tetap disimpan (tidak ikut terhapus).` : 'CP ini belum punya TP.', confirmLabel: 'Hapus CP' })) return;
-    try { await callApi('deleteCP', { id: c.id }); showToast('CP dihapus', '', 'success'); loadCapaian(); } catch (e) { handleWriteError(e); }
+    try { await callApi('deleteCP', { id: c.id }, { sesudah: [['getCapaian', cpKunci()]] }); showToast('CP dihapus', '', 'success'); loadCapaian(); } catch (e) { handleWriteError(e); }
   },
   'cp-turunkan': b => openTurunkan(findBy(state.cp.data.cp, b.dataset.id)),
   'tp-tambah': () => openTPForm(),
@@ -4023,14 +4037,14 @@ Object.assign(ACTIONS, {
   'tp-hapus': async b => {
     const t = findBy(state.cp.data.tp, b.dataset.id);
     if (!await confirmDialog({ title: `Hapus TP ${t.kode}?`, message: t.jumlahTugas ? `${t.jumlahTugas} kolom tugas akan dilepas dari TP ini. Nilai tugasnya tetap.` : 'TP ini belum dipakai kolom tugas mana pun.', confirmLabel: 'Hapus TP' })) return;
-    try { await callApi('deleteTP', { id: t.id }); showToast('TP dihapus', '', 'success'); loadCapaian(); } catch (e) { handleWriteError(e); }
+    try { await callApi('deleteTP', { id: t.id }, { sesudah: [['getCapaian', cpKunci()]] }); showToast('TP dihapus', '', 'success'); loadCapaian(); } catch (e) { handleWriteError(e); }
   },
   'dk-tpl-simpan': async b => {
     const v = { atas: el('dkAtas').value.trim(), bawah: el('dkBawah').value.trim(), naik: el('dkNaik').value.trim() };
     const salah = Object.entries({ dkAtas: v.atas, dkBawah: v.bawah, dkNaik: v.naik }).find(([, x]) => !x.includes('{tp}'));
     if (salah) return setFieldError(el(salah[0]), 'Kalimat harus memuat {tp}.');
     setBusy(b, true);
-    try { await callApi('saveDeskripsiTemplate', v); showToast('Kalimat deskripsi disimpan', '', 'success'); loadDeskripsi(); } catch (e) { handleWriteError(e); } finally { setBusy(b, false); }
+    try { await callApi('saveDeskripsiTemplate', v, { sesudah: [['getDeskripsiKelas', { idKelas: state.cp.idKelas, idMapel: state.cp.idMapel }]] }); showToast('Kalimat deskripsi disimpan', '', 'success'); loadDeskripsi(); } catch (e) { handleWriteError(e); } finally { setBusy(b, false); }
   },
   'dk-salin': b => { const s = findBy(state.cp.dk.siswa, b.dataset.id); if (s && s.deskripsi) salinTeks(s.deskripsi, 'Deskripsi ' + s.nama); },
   'dk-salin-semua': () => {
@@ -4045,3 +4059,29 @@ Object.assign(ACTIONS, {
     } catch (e) { handleWriteError(e); } finally { setBusy(b, false); }
   }
 });
+
+/* v1.6.1 Sidebar berlayar pendek: menu aktif selalu terlihat bila daftar menu perlu digulir. */
+window.addEventListener('hashchange', () => requestAnimationFrame(() => {
+  const nav = document.querySelector('.sidebar-nav'), a = nav && nav.querySelector('.nav-link.active');
+  if (!a || nav.scrollHeight <= nav.clientHeight) return;
+  const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
+  if (r.top < n.top) nav.scrollTop -= n.top - r.top + 4; else if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 4;
+}));
+
+/* v1.6.1 (turbo2) Sesudah masuk: data halaman utama diambil diam-diam saat idle dalam 1 batch,
+   sehingga Absensi, Keaktifan, Nilai, CP & TP, dan Rekap terbuka tanpa menunggu server. */
+function prefetchHalamanUtama() {
+  if (!Sesi.token || DEMO) return;
+  Promise.all([callApi('getKelasMapel', {}, { diam: true }), callApi('getJadwal', {}, { diam: true }).catch(() => null)]).then(([km, j]) => {
+    if (!km || !km.kelas || !km.kelas.length) return;
+    let p = state.pick && state.pick.idKelas ? { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel } : null;
+    if (!p) {
+      const slot = j && j.baris ? slotJadwal(j.baris) : null, ks = slot && km.kelas.find(k => k.id === slot.idKelas);
+      p = ks ? { idKelas: slot.idKelas, idMapel: slot.idMapel } : { idKelas: km.kelas[0].id, idMapel: km.kelas[0].idMapel };
+    }
+    const ct = (km.kelas.find(k => k.id === p.idKelas) || {}).contoh;
+    const daftar = [].concat(muatHalaman('absensi', p), muatHalaman('keaktifan', p), muatHalaman('nilai', p), muatHalaman('capaian', p), ct ? [] : muatHalaman('rekap', p))
+      .filter((x, i, a) => a.findIndex(y => y[0] === x[0] && JSON.stringify(y[1]) === JSON.stringify(x[1])) === i).slice(0, 10);
+    Data.prefetch(daftar);
+  }).catch(() => { });
+}

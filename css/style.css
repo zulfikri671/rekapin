@@ -1724,3 +1724,35 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
 .tbl-siswa td.text-end { white-space: normal; }
 .tbl-siswa .row-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 150px; margin-left: auto; }
 @media (max-width: 575.98px) { .tbl-siswa .row-actions { max-width: none; justify-content: flex-start; } }
+
+/* ══ v1.5.1 Kelas & Mapel lebar penuh, aksi siswa berlabel, tooltip, tanda nilai berbeda ══ */
+.grade-pill.tuntas-remidi { background: var(--st-i-soft); color: var(--st-i-text); }
+.kelas-detail-penuh .mini-scroll { max-height: none; overflow: visible; }
+.kelas-detail-penuh .mini-table { overflow: visible; }
+.kelas-detail-penuh .tbl-siswa td { vertical-align: middle; }
+.kelas-detail-penuh .tbl-siswa .cell-nama { min-width: 180px; }
+.kelas-detail-penuh .tbl-siswa .cell-nisn { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.kelas-detail-penuh .tbl-siswa .cell-ket .cell-sub { display: block; }
+.kelas-detail-penuh .tbl-siswa .cell-ket .cell-sub + .cell-sub { margin-top: 4px; }
+.kelas-detail-penuh .tbl-siswa .row-actions { flex-wrap: nowrap; max-width: none; gap: 2px; }
+.kelas-detail-penuh .btn-aksi .aksi-lbl { display: none; }
+.aksi-legenda { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--fs-xs); color: var(--text-secondary); }
+.aksi-legenda .bi { color: var(--text-primary); }
+@media (max-width: 991.98px) {
+  .aksi-legenda { display: none; }
+  .kelas-detail-penuh .tbl-siswa thead { display: none; }
+  .kelas-detail-penuh .tbl-siswa tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-color); }
+  .kelas-detail-penuh .tbl-siswa td { border: 0 !important; padding: 2px var(--space-2); }
+  .kelas-detail-penuh .tbl-siswa .no-col { grid-column: 1; }
+  .kelas-detail-penuh .tbl-siswa .cell-nama, .kelas-detail-penuh .tbl-siswa .cell-nisn, .kelas-detail-penuh .tbl-siswa .cell-ket { grid-column: 2; }
+  .kelas-detail-penuh .tbl-siswa .cell-nisn::before { content: "NISN "; }
+  .kelas-detail-penuh .tbl-siswa .cell-nisn:has(.text-muted), .kelas-detail-penuh .tbl-siswa .cell-ket:has(> .text-muted:only-child) { display: none; }
+  .kelas-detail-penuh .tbl-siswa .cell-aksi { grid-column: 1 / -1; }
+  .kelas-detail-penuh .tbl-siswa .row-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-1); }
+  .kelas-detail-penuh .btn-aksi { width: 100%; height: auto; min-height: 52px; flex-direction: column; gap: 2px; border-radius: 12px; background: var(--bg-secondary); }
+  .kelas-detail-penuh .btn-aksi .aksi-lbl { display: block; font-size: 12px; font-weight: 600; line-height: 1.1; }
+}
+.tip-float { position: fixed; left: 0; top: 0; z-index: 2000; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: var(--text-primary); color: var(--bg-card);
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.3; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out; box-shadow: var(--shadow-2); }
+.tip-float.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tip-float { transition: none; } }

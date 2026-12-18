@@ -26,9 +26,9 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <!-- Pustaka di-host sendiri (tanpa CDN): cepat, bisa dibuka offline sebagai PWA -->
   <link rel="preload" href="./vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link href="./vendor/bootstrap.min.css?v=1.5.1" rel="stylesheet">
-  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.5.1" rel="stylesheet">
-  <link href="./css/style.css?v=1.5.1" rel="stylesheet">
+  <link href="./vendor/bootstrap.min.css?v=1.6.0" rel="stylesheet">
+  <link href="./vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.6.0" rel="stylesheet">
+  <link href="./css/style.css?v=1.6.0" rel="stylesheet">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Lewati ke konten</a>
@@ -80,6 +80,7 @@
       <li><a href="#/absensi" class="nav-link" data-section="absensi" data-tip="Absensi"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="hide-mini">Absensi</span></a></li>
       <li><a href="#/keaktifan" class="nav-link" data-section="keaktifan" data-tip="Keaktifan"><i class="bi bi-star" aria-hidden="true"></i><span class="hide-mini">Keaktifan</span></a></li>
       <li><a href="#/nilai" class="nav-link" data-section="nilai" data-tip="Nilai"><i class="bi bi-journal-check" aria-hidden="true"></i><span class="hide-mini">Nilai</span></a></li>
+      <li><a href="#/capaian" class="nav-link" data-section="capaian" data-tip="CP &amp; TP"><i class="bi bi-bullseye" aria-hidden="true"></i><span class="hide-mini">CP &amp; TP</span></a></li>
       <li><a href="#/rekap" class="nav-link" data-section="rekap" data-tip="Rekap"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i><span class="hide-mini">Rekap</span></a></li>
       <li><a href="#/pengaturan" class="nav-link" data-section="pengaturan" data-tip="Pengaturan"><i class="bi bi-gear" aria-hidden="true"></i><span class="hide-mini">Pengaturan</span></a></li>
     </ul>
@@ -148,7 +149,7 @@
           <div id="dashTuntas"></div>
         </div>
         <div class="tile tile--flush lg-8" data-reveal>
-          <div class="panel-head"><div><h2 class="section-title">Siswa Perlu Perhatian</h2><p class="panel-sub">Alpa berulang atau nilai asli di bawah KKM</p></div><span class="badge-st neutral" id="dashPerhatianCount" hidden></span></div>
+          <div class="panel-head"><div><h2 class="section-title">Siswa Perlu Perhatian</h2><p class="panel-sub">Alpa, kehadiran rendah, di bawah KKM, tugas belum, atau nilai turun</p></div><span class="badge-st neutral" id="dashPerhatianCount" hidden></span></div>
           <div id="dashPerhatian"></div>
         </div>
         <div class="tile tile--flush lg-4" data-reveal>
@@ -222,6 +223,7 @@
       </div>
       <div class="akt-bar" data-reveal>
         <div class="info-note mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i><p class="mb-0" id="aktInfo">Poin Benar dan Salah dapat diubah di <a href="#/pengaturan" data-section="pengaturan">Pengaturan</a>.</p></div>
+        <button type="button" class="btn btn-secondary btn-proyektor" data-action="proyektor" data-tip="Tampilkan poin keaktifan dan tugas belum dikumpulkan di layar kelas"><i class="bi bi-display" aria-hidden="true"></i> Proyektor</button>
         <button type="button" class="btn btn-primary btn-acak" data-action="panggil-acak" id="btnAcak"><i class="bi bi-shuffle" aria-hidden="true"></i> Panggil acak</button>
       </div>
       <div id="tableKeaktifan" data-reveal></div>
@@ -259,10 +261,31 @@
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="jadwal">Jadwal</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="agenda">Agenda</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="keamanan">Keamanan</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="ai">Penyedia AI</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="pemeliharaan">Data &amp; semester</button>
         <button type="button" role="tab" aria-selected="false" data-tab="set" data-pane="migrasi">Migrasi</button>
       </div>
       <div id="settingsBody" data-reveal></div>
+    </section>
+
+    <!-- ─── v1.6 CP & TP ─── -->
+    <section id="section-capaian" class="content-section" aria-label="Capaian dan tujuan pembelajaran">
+      <div class="page-bar is-hero" data-reveal>
+        <p class="page-sub"><span class="hero-ic" aria-hidden="true"><i class="bi bi-bullseye"></i></span><span>Isi CP, turunkan menjadi TP dengan AI, lalu pilih TP di setiap kolom tugas. Deskripsi rapor tersusun otomatis dari nilai tugas.</span></p>
+      </div>
+      <div class="filter-card" data-reveal>
+        <div class="filter-row">
+          <div class="f-item"><label class="form-label" for="cpMapel">Mata Pelajaran</label><select class="form-select" id="cpMapel"></select></div>
+          <div class="f-item" id="cpKelasWrap" hidden><label class="form-label" for="cpKelas">Kelas</label><select class="form-select" id="cpKelas"></select></div>
+          <div class="f-end" id="cpAiChip" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="tabs-line" role="tablist" aria-label="Bagian CP dan TP" data-reveal>
+        <button type="button" role="tab" aria-selected="true" data-tab="cp" data-pane="tp">CP &amp; TP</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="cp" data-pane="deskripsi">Deskripsi rapor</button>
+      </div>
+      <div data-tabpane="cp-tp"><div id="cpBody" data-reveal></div></div>
+      <div data-tabpane="cp-deskripsi" hidden><div id="dkBody"></div></div>
     </section>
 
     <!-- ─── W-07 REKAP & LAPORAN ─── -->
@@ -305,6 +328,7 @@
         </div>
       </div>
       <div id="rekapCharts" class="mb-4" data-reveal></div>
+      <div id="rekapBanding" class="mb-4"></div>
       <div class="tbl-wrap" data-reveal>
         <div class="tabs-line in-card" role="tablist" aria-label="Tabel rekap">
           <button type="button" role="tab" aria-selected="false" data-tab="rek" data-pane="hadir">Kehadiran</button>
@@ -396,9 +420,10 @@
 
   <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./vendor/bootstrap.bundle.min.js?v=1.5.1" defer></script>
-  <script src="./vendor/chart.umd.min.js?v=1.5.1" defer></script>
-  <script src="./js/config.js?v=1.5.1" defer></script>
-  <script src="./js/app.js?v=1.5.1" defer></script>
+  <script src="./vendor/bootstrap.bundle.min.js?v=1.6.0" defer></script>
+  <script src="./vendor/chart.umd.min.js?v=1.6.0" defer></script>
+  <script src="./js/config.js?v=1.6.0" defer></script>
+  <script src="./js/app.js?v=1.6.0" defer></script>
+  <script src="./js/ai-setup.js?v=1.6.0" defer></script>
 </body>
 </html>

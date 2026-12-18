@@ -4,12 +4,12 @@
  * API Google Apps Script TIDAK PERNAH di-cache di sini (data diurus lapisan SWR di app.js).
  * Naikkan VERSI setiap rilis agar perangkat memakai berkas terbaru.
  */
-const VERSI = 'rekapin-v1.5.1';
+const VERSI = 'rekapin-v1.6.0';
 const ASET = [
   './', './index.html', './manifest.json',
-  './css/style.css?v=1.5.1', './js/config.js?v=1.5.1', './js/app.js?v=1.5.1',
-  './vendor/bootstrap.min.css?v=1.5.1', './vendor/bootstrap.bundle.min.js?v=1.5.1', './vendor/chart.umd.min.js?v=1.5.1',
-  './vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.5.1', './vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
+  './css/style.css?v=1.6.0', './js/config.js?v=1.6.0', './js/app.js?v=1.6.0', './js/ai-setup.js?v=1.6.0',
+  './vendor/bootstrap.min.css?v=1.6.0', './vendor/bootstrap.bundle.min.js?v=1.6.0', './vendor/chart.umd.min.js?v=1.6.0',
+  './vendor/bootstrap-icons/bootstrap-icons.min.css?v=1.6.0', './vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
   './vendor/fonts/plus-jakarta-sans-latin-400-normal.woff2', './vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './vendor/fonts/plus-jakarta-sans-latin-600-normal.woff2', './vendor/fonts/plus-jakarta-sans-latin-700-normal.woff2',
   './vendor/fonts/plus-jakarta-sans-latin-800-normal.woff2',

@@ -11,13 +11,13 @@ function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t =
 // ════════════════════════════════════════════════════════
 // BAGIAN 0: TRANSPORT — Jalur B (fetch POST text/plain → GAS /exec)
 // ════════════════════════════════════════════════════════
-const APP_VERSI = '1.7.0';
+const APP_VERSI = '1.7.1';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.GAS_API_URL || /GANTI|XXXX/.test(CFG.GAS_API_URL);
 const USE_HASH = true;
 /** Aksi baca: boleh diulang otomatis, digabung dalam batch, dan di-cache SWR. */
 const BACA = new Set(['getAllConfig', 'getDashboardData', 'getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getPengaturan', 'getRekap',
-  'getJurnal', 'getDaftarJurnal', 'getJadwal', 'getRemedial', 'getRaporSiswa', 'getPemeliharaan', 'getDataContoh', 'previewModeKatrol', 'getRiwayatNilai',
+  'getJurnal', 'getDaftarJurnal', 'getJadwal', 'getRemedial', 'getRaporSiswa', 'getPemeliharaan', 'getDataContoh', 'getRiwayatNilai',
   'getCapaian', 'getDeskripsiKelas', 'getBandingKelas']);
 const jeda = ms => new Promise(ok => setTimeout(ok, ms));
 
@@ -174,9 +174,9 @@ const Data = {
 const TULIS_TETAP = (() => {
   const t = ['getKelasMapel', 'getSiswaKelas', 'getPengaturan', 'getAllConfig', 'getJadwal'], tc = t.concat(['getCapaian']);
   // v1.6.1: data yang tidak berubah karena CP/TP/kalimat deskripsi/penyedia AI
-  const luarCP = t.concat(['getAbsensi', 'getKeaktifan', 'getJurnal', 'getDaftarJurnal', 'getRemedial', 'getRekap', 'getDashboardData', 'getRiwayatNilai', 'getBandingKelas', 'getPemeliharaan', 'getDataContoh', 'previewModeKatrol']);
+  const luarCP = t.concat(['getAbsensi', 'getKeaktifan', 'getJurnal', 'getDaftarJurnal', 'getRemedial', 'getRekap', 'getDashboardData', 'getRiwayatNilai', 'getBandingKelas', 'getPemeliharaan', 'getDataContoh']);
   const luarAI = luarCP.concat(['getNilai', 'getDeskripsiKelas', 'getRaporSiswa']);
-  return { saveAbsensi: tc, saveKeaktifan: tc, tambahKeaktifan: tc, hapusKeaktifan: tc, saveNilai: tc, saveJurnal: tc, deleteJurnal: tc, saveRemedial: tc, saveTugas: t, deleteTugas: t, savePenyesuaian: tc, saveModeKatrol: tc, kunciNilai: tc,
+  return { saveAbsensi: tc, saveKeaktifan: tc, tambahKeaktifan: tc, hapusKeaktifan: tc, saveNilai: tc, saveJurnal: tc, deleteJurnal: tc, saveRemedial: tc, saveTugas: t, deleteTugas: t, savePenyesuaian: tc, kunciNilai: tc,
     saveAgenda: ['getKelasMapel', 'getSiswaKelas', 'getAbsensi', 'getKeaktifan', 'getNilai', 'getRekap', 'getAllConfig', 'getJadwal', 'getCapaian'],
     saveCP: luarCP, deleteCP: luarCP, saveTP: luarCP, simpanTPBanyak: luarCP, deleteTP: luarCP, saveDeskripsiTemplate: luarCP.concat(['getNilai']),
     'ai.simpan': luarAI, 'ai.kunci': luarAI, 'ai.hapus': luarAI };
@@ -297,10 +297,6 @@ const MOCK = {
   saveTugas: p => { if (p.id) Object.assign(mockDb.tugas.find(t => t.id === p.id), { judul: p.judul, catatan: p.catatan, tanggal: p.tanggal });
     else mockDb.tugas.push({ id: 't' + Date.now(), judul: p.judul, catatan: p.catatan, tanggal: p.tanggal }); return { id: p.id || mockDb.tugas[mockDb.tugas.length - 1].id }; },
   deleteTugas: p => { mockDb.tugas = mockDb.tugas.filter(t => t.id !== p.id); Object.values(mockDb.nt).forEach(m => delete m[p.id]); mockSinkronTugas(); return { id: p.id }; },
-  previewModeKatrol: p => { const r = mockRekap(), kkm = r.kkm, mn = Number(p.min) || kkm, mx = Number(p.max) || 95, xs = r.siswa.filter(x => x.nilaiAsli != null);
-    const lo = Math.min(...xs.map(x => x.nilaiAsli)), hi = Math.max(...xs.map(x => x.nilaiAsli));
-    return { kkm, min: mn, max: mx, siswa: xs.sort((a, b) => a.nilaiAsli - b.nilaiAsli).map(x => ({ nama: x.nama, nilaiAsli: x.nilaiAsli, akhirAdil: x.nilaiAkhir, tuntasAdil: x.tuntas,
-      akhirTuntas: Math.max(mn, Math.round(Math.max(mn + (x.nilaiAsli - lo) / ((hi - lo) || 1) * (mx - mn), Math.min(x.nilaiAsli, mx)))) })).map(x => ({ ...x, tuntasRentang: x.akhirTuntas >= kkm })) }; },
   setPenilaianKhusus: p => { const s = mockDb.siswa.find(x => x.id === p.id); s.kkmKhusus = p.aktif ? p.kkmKhusus : null; return { id: p.id, kkmKhusus: s.kkmKhusus }; },
   kunciNilai: p => { if (!p.kunci && String(p.konfirmasi).toUpperCase() !== 'BUKA') throw apiError('Ketik BUKA untuk membuka kunci.', 'VALIDATION');
     mockDb.kunci = p.kunci ? isoHari(0) + ' ' + new Date().toTimeString().slice(0, 5) : ''; mockDb.rw.unshift({ waktu: isoHari(0) + ' ' + new Date().toTimeString().slice(0, 5), nama: 'Semua siswa', komponen: 'Kunci nilai', lama: null, baru: null, keterangan: p.kunci ? 'Nilai dikunci' : 'Kunci dibuka' }); return { terkunci: !!p.kunci }; },
@@ -310,8 +306,6 @@ const MOCK = {
       .map((x, i) => ({ baris: i + 2, namaBerkas: x[0], siswa: x[1], cara: x[3], nilai: x[2], valid: true, pesan: 'Siap (cocok lewat ' + x[3] + ')' }))
       .concat([{ baris: 5, namaBerkas: 'Zaki', siswa: '', nilai: 100, valid: false, pesan: 'Siswa tidak ditemukan di kelas ini' }]) }),
   simpanImporNilai: () => { [80, 70, 90].forEach((v, i) => { mockDb.nilai[i][1] = v; }); return { jumlah: 3, tujuan: 'uts' }; },
-  saveModeKatrol: p => { Object.assign(mockDb.adj, { modeKatrol: p.mode, katrolMin: p.mode === 'tuntas' ? (Number(p.min) || 75) : null, katrolMax: p.mode === 'tuntas' ? (Number(p.max) || 95) : null });
-    return { mode: p.mode, min: mockDb.adj.katrolMin, max: mockDb.adj.katrolMax }; },
   savePenyesuaian: p => { if (p.poin && (!p.alasan || p.alasan.length < 3)) throw apiError('Tulis alasan penyesuaian.', 'VALIDATION');
     mockDb.adj = { poin: p.poin, efektif: p.poin > 0 ? Math.min(p.poin, 3) : p.poin, alasan: p.alasan, riwayat: [{ poin: p.poin, alasan: p.alasan, waktu: isoHari(0) + ' ' + new Date().toTimeString().slice(0, 5) }].concat(mockDb.adj.riwayat).slice(0, 20) }; return mockDb.adj; },
   getPengaturan: () => { const d = JSON.parse(JSON.stringify(mockDb.setting)); Object.assign(d.global, { semesterNama: 'Semester Genap 2025/2026', semesterMulai: '2026-01-05', namaGuru: 'Ibu Ratna Sari', sapaan: 'Bu Ratna', peran: 'Guru Matematika', namaSekolah: 'UPT SMP Negeri 4 Gresik' }, mockDb.setting.global); return d; },
@@ -379,10 +373,10 @@ Object.assign(MOCK, {
   getRemedial: () => {
     const r = mockRekap();
     const siswa = r.siswa.map(s => { const rem = mockDb.remedial['remedial|' + s.id] || null, pg = mockDb.remedial['pengayaan|' + s.id] || null;
-      const status = s.nilaiAsli == null ? 'belum' : s.nilaiAsli >= r.kkm ? 'tuntas' : rem && rem.nilai >= r.kkm ? 'tuntas-remedial' : 'perlu';
+      const status = s.nilaiAsli == null ? 'belum' : s.sementara ? 'sementara' : s.nilaiAsli >= r.kkm ? 'tuntas' : rem && rem.nilai >= r.kkm ? 'tuntas-remedial' : 'perlu';
       return { id: s.id, nama: s.nama, nilaiAsli: s.nilaiAsli, nilaiAkhir: status === 'tuntas-remedial' ? r.kkm : s.nilaiAkhir, status, remedial: rem, pengayaan: pg }; });
     const hit = st => siswa.filter(x => x.status === st).length;
-    return { kkm: r.kkm, naikKkm: true, ringkas: { perlu: hit('perlu'), tuntasRemedial: hit('tuntas-remedial'), tuntas: hit('tuntas'), belum: hit('belum') }, siswa };
+    return { kkm: r.kkm, naikKkm: true, ringkas: { perlu: hit('perlu'), tuntasRemedial: hit('tuntas-remedial'), tuntas: hit('tuntas'), belum: hit('belum'), sementara: hit('sementara') }, siswa };
   },
   saveRemedial: p => { const k = p.jenis + '|' + p.idSiswa; if (p.nilai == null) delete mockDb.remedial[k]; else mockDb.remedial[k] = { nilai: p.nilai, tanggal: p.tanggal, catatan: p.catatan, percobaan: (mockDb.remedial[k] ? mockDb.remedial[k].percobaan + 1 : 1) }; return { id: k }; },
   getRaporSiswa: p => {
@@ -1765,7 +1759,7 @@ function renderNilai(data) {
   const tanda = v => (v > 0 ? '+' : '') + formatDesimal(v);
   const kunci = state.nilai.terkunci;
   const alat = `<div class="nilai-alat">
-      ${kunci ? `<div class="kunci-banner"><i class="bi bi-lock-fill" aria-hidden="true"></i><span><b>Nilai kelas ini dikunci</b>${kunci !== 'ya' ? ' sejak ' + escapeHtml(String(kunci).slice(0, 16)) : ''}. Tidak bisa diubah sampai kunci dibuka.</span></div>` : ''}
+      ${kunci ? `<div class="kunci-banner"><i class="bi bi-lock-fill" aria-hidden="true"></i><span><b>Nilai kelas ini dikunci</b>${kunci !== 'ya' ? ' sejak ' + escapeHtml(String(kunci).slice(0, 16)) : ''}. Tidak bisa diubah sampai kunci dibuka.${data.kkmBeku ? ` KKM ${escapeHtml(String(data.kkm))} dan aturan remedial ikut dibekukan.` : ''}</span></div>` : ''}
       <div class="nilai-alat-btn">
         <button type="button" class="btn btn-secondary btn-sm" data-action="impor-nilai" ${kunci ? 'disabled' : ''}><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Impor nilai dari Excel</button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="riwayat-nilai"><i class="bi bi-clock-history" aria-hidden="true"></i> Riwayat perubahan</button>
@@ -2066,6 +2060,7 @@ function renderRekapCharts(d) {
 const kelasContoh = () => !!((state.km && state.km.kelas || []).find(k => k.id === state.pick.idKelas) || {}).contoh;
 function pilSiswa(s, kkm) {
   if (s.nilaiAsli == null) return '<span class="badge-st neutral">Belum dinilai</span>';
+  if (s.sementara) return '<span class="badge-st neutral"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Sementara</span>';   // [REV 2026-12-30] W1
   const lulusRemedi = s.viaRemedial || (s.remedial != null && s.remedial >= kkm);
   if (s.nilaiAsli >= kkm) return '<span class="grade-pill tuntas"><i class="bi bi-check-lg" aria-hidden="true"></i>Tuntas</span>';
   if (lulusRemedi) return '<span class="grade-pill tuntas-remidi"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Tuntas setelah remidi</span>';
@@ -2112,7 +2107,7 @@ function renderRekapTable() {
         <td class="num" data-label="Benar">${formatAngka(s.benar)}</td><td class="num" data-label="Salah">${formatAngka(s.salah)}</td>
         <td class="num" data-label="Maju">${formatAngka(s.maju ?? (s.benar + s.salah))}</td><td class="num" data-label="Skor keaktifan">${dash(s.skorKeaktifan)}</td>
         <td class="num" data-label="Skor kehadiran">${dash(s.skorAbsensi)}</td><td class="num" data-label="Skor asli">${dash(s.nilaiAsli)}</td>
-        <td class="text-center" data-label="Nilai akhir">${s.nilaiAkhir == null ? '<span class="badge-st neutral">Belum dinilai</span>' : `<span class="grade-pill ${s.viaRemedial ? 'tuntas-remidi' : s.tuntas ? 'tuntas' : 'katrol'}" title="${s.viaRemedial ? 'Tuntas setelah remidi (skor asli ' + formatDesimal(s.nilaiAsli) + ')' : s.tuntas ? 'Tuntas' : 'Belum tuntas – perlu remedial'}${s.nilaiKkm ? ' · nilai KKM: tanpa tugas & tidak pernah maju' : ''}"><i class="bi ${s.viaRemedial ? 'bi-arrow-repeat' : s.tuntas ? 'bi-check-lg' : 'bi-exclamation-lg'}" aria-hidden="true"></i>${formatDesimal(s.nilaiAkhir)}${s.nilaiKkm ? ' <small>KKM</small>' : ''}<span class="visually-hidden">, ${s.viaRemedial ? 'tuntas setelah remidi' : s.tuntas ? 'tuntas' : 'belum tuntas, perlu remedial'}</span></span>`}</td></tr>`).join('')}
+        <td class="text-center" data-label="Nilai akhir">${s.nilaiAkhir == null ? '<span class="badge-st neutral">Belum dinilai</span>' : s.sementara ? `<span class="badge-st neutral" title="Sementara: UTS/UAS belum lengkap"><i class="bi bi-hourglass-split" aria-hidden="true"></i>${formatDesimal(s.nilaiAkhir)}<span class="visually-hidden">, sementara</span></span>` : `<span class="grade-pill ${s.viaRemedial ? 'tuntas-remidi' : s.tuntas ? 'tuntas' : 'katrol'}" title="${s.viaRemedial ? 'Tuntas setelah remidi (skor asli ' + formatDesimal(s.nilaiAsli) + ')' : s.tuntas ? 'Tuntas' : 'Belum tuntas – perlu remedial'}${s.nilaiKkm ? ' · nilai KKM: tanpa tugas & tidak pernah maju' : ''}"><i class="bi ${s.viaRemedial ? 'bi-arrow-repeat' : s.tuntas ? 'bi-check-lg' : 'bi-exclamation-lg'}" aria-hidden="true"></i>${formatDesimal(s.nilaiAkhir)}${s.nilaiKkm ? ' <small>KKM</small>' : ''}<span class="visually-hidden">, ${s.viaRemedial ? 'tuntas setelah remidi' : s.tuntas ? 'tuntas' : 'belum tuntas, perlu remedial'}</span></span>`}</td></tr>`).join('')}
       </tbody></table></div></div>
       <div class="grade-legend">${(state.rekap.data.penyesuaian || {}).poin ? `<span><span class="grade-pill adj"><i class="bi bi-sliders" aria-hidden="true"></i>${(state.rekap.data.penyesuaian.efektif ?? state.rekap.data.penyesuaian.poin) > 0 ? '+' : ''}${formatDesimal(state.rekap.data.penyesuaian.efektif ?? state.rekap.data.penyesuaian.poin)}</span> penyesuaian kelas sudah termasuk di skor asli semua siswa (${escapeHtml(state.rekap.data.penyesuaian.alasan || '')})</span>` : ''}<span><span class="grade-pill tuntas"><i class="bi bi-check-lg" aria-hidden="true"></i>Tuntas</span> skor asli ≥ KKM ${kkm}</span><span><span class="grade-pill tuntas-remidi"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Tuntas setelah remidi</span> nilai remedial ≥ KKM</span><span><span class="grade-pill katrol"><i class="bi bi-exclamation-lg" aria-hidden="true"></i>Belum tuntas</span> skor asli di bawah KKM, perlu remedial</span>${state.rekap.data.rumus ? `<span class="rumus-legend"><i class="bi bi-sliders2" aria-hidden="true"></i> ${ringkasRumus(state.rekap.data.rumus)}</span>` : ''}</div>`;
   }
@@ -2940,7 +2935,7 @@ function loadRemedial() {
   if (!box.dataset.loaded) showLoading('tableRemedial', 'table', 5);
   callApi('getRemedial', { idKelas: state.pick.idKelas, idMapel: state.pick.idMapel }).then(renderRemedial).catch(err => handleLoadError('tableRemedial', err, loadRemedial));
 }
-const STATUS_REM = { 'tuntas-katrol': ['s', 'bi-arrow-up-circle', 'Tuntas lewat katrol'], perlu: ['a', 'bi-exclamation-circle', 'Perlu remedial'], 'tuntas-remedial': ['i', 'bi-arrow-repeat', 'Tuntas setelah remidi'], tuntas: ['h', 'bi-check-lg', 'Tuntas'], belum: ['neutral', 'bi-hourglass', 'Belum dinilai'] };
+const STATUS_REM = { 'tuntas-katrol': ['s', 'bi-arrow-up-circle', 'Tuntas lewat katrol'], perlu: ['a', 'bi-exclamation-circle', 'Perlu remedial'], 'tuntas-remedial': ['i', 'bi-arrow-repeat', 'Tuntas setelah remidi'], tuntas: ['h', 'bi-check-lg', 'Tuntas'], sementara: ['neutral', 'bi-hourglass-split', 'Sementara'], belum: ['neutral', 'bi-hourglass', 'Belum dinilai'] };
 function renderRemedial(d) {
   state.remedial = d; state.remFilter = state.remFilter || (d.ringkas.perlu ? 'perlu' : 'semua');
   const box = el('tableRemedial'); box.dataset.loaded = '1'; box.removeAttribute('aria-busy');
@@ -2951,7 +2946,7 @@ function renderRemedial(d) {
       <div class="sum-tile a"><span class="sum-dot" aria-hidden="true"><i class="bi bi-exclamation-lg"></i></span><span class="sum-txt"><b>${R.perlu}</b><span>Perlu remedial</span></span></div>
       <div class="sum-tile i"><span class="sum-dot" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span><span class="sum-txt"><b>${R.tuntasRemedial}</b><span>Tuntas setelah remidi</span></span></div>
       <div class="sum-tile h"><span class="sum-dot" aria-hidden="true"><i class="bi bi-check-lg"></i></span><span class="sum-txt"><b>${R.tuntas}</b><span>Tuntas</span></span></div>
-      <div class="sum-tile s"><span class="sum-dot" aria-hidden="true"><i class="bi bi-hourglass"></i></span><span class="sum-txt"><b>${R.belum}</b><span>Belum dinilai</span></span></div></div>
+      <div class="sum-tile s"><span class="sum-dot" aria-hidden="true"><i class="bi bi-hourglass"></i></span><span class="sum-txt"><b>${R.belum + (R.sementara || 0)}</b><span>Belum lengkap</span></span></div></div>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
       <div class="chip-group" role="group" aria-label="Saring siswa">${[['perlu', 'Perlu remedial'], ['tuntas', 'Sudah tuntas'], ['semua', 'Semua']].map(([k, l]) => `<button type="button" class="chip" data-action="rem-filter" data-f="${k}" aria-pressed="${state.remFilter === k}">${l}</button>`).join('')}</div>
       <span class="text-muted small">KKM ${d.kkm}${d.naikKkm ? ' · remedial ≥ KKM membuat status tuntas (nilai akhir tetap)' : ''}</span></div>
@@ -2961,7 +2956,7 @@ function renderRemedial(d) {
         return `<tr><td class="no-col">${i + 1}</td><td class="cell-title" data-label="Nama"><span class="cell-main">${escapeHtml(s.nama)}</span></td>
         <td class="num" data-label="Nilai asli">${s.nilaiAsli == null ? '–' : formatDesimal(s.nilaiAsli)}</td>${kelasContoh() ? '' : `<td class="num" data-label="Nilai akhir">${s.nilaiAkhir == null ? '–' : formatDesimal(s.nilaiAkhir)}</td>`}
         <td data-label="Status"><span class="badge-st ${st[0]}"><i class="bi ${st[1]}" aria-hidden="true"></i>${st[2]}</span></td>
-        <td data-label="${jenis === 'remedial' ? 'Remedial' : 'Pengayaan'}">${s.status === 'belum' ? '<span class="text-muted small">Lengkapi tugas, UTS, UAS dulu</span>'
+        <td data-label="${jenis === 'remedial' ? 'Remedial' : 'Pengayaan'}">${s.status === 'belum' || s.status === 'sementara' ? '<span class="text-muted small">Lengkapi tugas, UTS, UAS dulu</span>'
           : `<div class="rem-cell">${rec ? `<span><b>${formatDesimal(rec.nilai)}</b> <small class="text-muted">${formatTglPendek(rec.tanggal)}${rec.percobaan > 1 ? ' · percobaan ke-' + rec.percobaan : ''}</small></span>` : ''}
             <button type="button" class="btn btn-${rec ? 'secondary' : 'primary'} btn-sm" data-action="rem-catat" data-id="${escapeHtml(s.id)}" data-jenis="${jenis}">${rec ? 'Ubah' : jenis === 'remedial' ? 'Catat remedial' : 'Catat pengayaan'}</button></div>`}</td></tr>`; }).join('')}</tbody></table></div></div>`
     : '<div id="remEmpty"></div>'}`;
@@ -3020,9 +3015,9 @@ function renderRapor(d) {
         <div class="stat-foot"><span>${ka.benar} benar · ${ka.salah} salah · ${formatAngka(ka.totalPoin)} poin</span>${banding(ka.skor, ka.rataKelas)}</div></div>
       ${kelasContoh() ? `<div class="stat" style="--stat-tone: var(--chart-3)"><div class="stat-top"><span class="stat-label">Nilai</span><span class="stat-icon yellow"><i class="bi bi-journal-check" aria-hidden="true"></i></span></div>
         <div class="stat-value">${n.asli == null ? '–' : formatDesimal(n.asli) + '<small>/100</small>'}</div>
-        <div class="stat-foot">${n.asli == null ? '<span>Nilai tugas, UTS, atau UAS belum lengkap</span>' : pilSiswa({ nilaiAsli: n.asli, viaRemedial: n.viaRemedial, remedial: d.remedial ? d.remedial.nilai : null }, d.kkm)}</div></div></div>` : `<div class="stat" style="--stat-tone: var(--chart-3)"><div class="stat-top"><span class="stat-label">Nilai akhir</span><span class="stat-icon yellow"><i class="bi bi-journal-check" aria-hidden="true"></i></span></div>
+        <div class="stat-foot">${n.asli == null ? '<span>Nilai tugas, UTS, atau UAS belum lengkap</span>' : pilSiswa({ nilaiAsli: n.asli, sementara: n.sementara, viaRemedial: n.viaRemedial, remedial: d.remedial ? d.remedial.nilai : null }, d.kkm)}</div></div></div>` : `<div class="stat" style="--stat-tone: var(--chart-3)"><div class="stat-top"><span class="stat-label">Nilai akhir</span><span class="stat-icon yellow"><i class="bi bi-journal-check" aria-hidden="true"></i></span></div>
         <div class="stat-value">${n.akhir == null ? '–' : formatAngka(Math.round(n.akhir)) + '<small>/100</small>'}</div>
-        <div class="stat-foot">${n.akhir == null ? '<span>Belum ada nilai</span>' : `<span class="grade-pill ${n.viaRemedial ? 'tuntas-remidi' : n.tuntas ? 'tuntas' : 'katrol'}">${n.viaRemedial ? 'Tuntas setelah remidi' : n.tuntas ? 'Tuntas' : 'Belum tuntas – perlu remedial'}</span><span class="rapor-skor">Skor asli ${formatDesimal(n.asli)}${n.nilaiKkm ? ' · nilai KKM' : ''}</span>`}${banding(n.akhir, n.rataKelas)}</div></div></div>`}
+        <div class="stat-foot">${n.akhir == null ? '<span>Belum ada nilai</span>' : n.sementara ? `<span class="badge-st neutral"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Sementara</span><span class="rapor-skor">Skor asli ${formatDesimal(n.asli)} · UTS/UAS belum lengkap</span>` : `<span class="grade-pill ${n.viaRemedial ? 'tuntas-remidi' : n.tuntas ? 'tuntas' : 'katrol'}">${n.viaRemedial ? 'Tuntas setelah remidi' : n.tuntas ? 'Tuntas' : 'Belum tuntas – perlu remedial'}</span><span class="rapor-skor">Skor asli ${formatDesimal(n.asli)}${n.nilaiKkm ? ' · nilai KKM' : ''}</span>`}${banding(n.akhir, n.rataKelas)}</div></div></div>`}
     <div class="bento rapor-charts">
       <div class="tile lg-8"><div class="panel-head"><div><h3 class="section-title">Poin keaktifan per pertemuan</h3><p class="panel-sub">Garis biru siswa, garis abu rata-rata kelas</p></div></div>
         ${ka.labels.length ? '<div class="chart-box"><canvas id="raporLine" role="img" aria-label="Grafik poin keaktifan siswa dibanding rata-rata kelas"></canvas></div>' : '<div id="raporLineKosong"></div>'}</div>
@@ -3327,52 +3322,6 @@ function openPenyesuaian() {
   });
 }
 
-async function openModeKatrol() {
-  if (cegahBelumSimpan()) return;
-  const pj = state.nilai.penyesuaian || {}, tuntas = pj.modeKatrol === 'tuntas';
-  openFormModal({
-    title: 'Mode katrol kelas ini', saveLabel: 'Terapkan',
-    bodyHtml: `<div class="mode-pilih" role="radiogroup" aria-label="Mode katrol">
-        <label class="mode-opt"><input type="radio" name="mkMode" value="adil" ${tuntas ? '' : 'checked'}><span><b>Adil</b> (bawaan)<small>Siswa di bawah KKM dikatrol ke batas bawah–KKM−1 dan belum tuntas. Siswa tuntas memakai nilai aslinya.</small></span></label>
-        <label class="mode-opt"><input type="radio" name="mkMode" value="tuntas" ${tuntas ? 'checked' : ''}><span><b>Rentang nilai khusus</b><small>Untuk kelas yang diminta nilai terendah dan tertinggi tertentu. Siswa dengan nilai asli terendah mendapat "nilai terendah", yang tertinggi mendapat "nilai tertinggi", yang lain di antaranya. Urutan siswa tetap. Bila nilai terendah ≥ KKM, semua tuntas; bila di bawah KKM, siswa yang hasilnya &lt; KKM tetap remidi.</small></span></label></div>
-      <div class="d-flex flex-wrap gap-2 mt-3"><span class="small text-muted align-self-center">Pilihan cepat:</span>
-        ${[['KKM', 95, 'Semua tuntas'], [70, 95, '70–95'], [70, 90, '70–90'], [75, 90, '75–90']].map(x => `<button type="button" class="chip" data-mk-min="${x[0]}" data-mk-max="${x[1]}">${x[2]}</button>`).join('')}</div>
-      <div class="row g-3 mt-1" id="mkRentang">
-        <div class="col-6"><label class="form-label" for="mkMin">Nilai terendah</label><input class="form-control" id="mkMin" inputmode="numeric" value="${pj.katrolMin ?? ''}" placeholder="KKM"></div>
-        <div class="col-6"><label class="form-label" for="mkMax">Nilai tertinggi</label><input class="form-control" id="mkMax" inputmode="numeric" value="${pj.katrolMax ?? ''}" placeholder="Batas atas"></div></div>
-      <h4 class="sub-title mt-4">Pratinjau</h4><div id="mkPratinjau" aria-live="polite"></div>`,
-    onSubmit: async (form, btn, m) => {
-      const mode = form.querySelector('input[name=mkMode]:checked').value;
-      setBusy(btn, true);
-      try {
-        const r = await callApi('saveModeKatrol', { ...nilKey(), mode, min: el('mkMin').value.trim(), max: el('mkMax').value.trim() }, { sesudah: [['getNilai', nilKey()]] });
-        m.hide(); showToast(mode === 'tuntas' ? `Rentang nilai ${r.min}–${r.max} aktif` : 'Kembali ke mode adil', mode === 'tuntas' ? 'Urutan siswa tetap.' : 'Nilai akhir dihitung ulang.', 'success'); loadNilai();
-      } catch (e) { handleWriteError(e); } finally { setBusy(btn, false); }
-    }
-  });
-  const form = el('formModalBody');
-  const tampil = debounce(async () => {
-    const mode = form.querySelector('input[name=mkMode]:checked').value;
-    el('mkRentang').hidden = mode !== 'tuntas';
-    showLoading('mkPratinjau', 'table', 3);
-    try {
-      const d = await callApi('previewModeKatrol', { ...nilKey(), min: el('mkMin').value.trim(), max: el('mkMax').value.trim() });
-      const box = el('mkPratinjau'); box.removeAttribute('aria-busy');
-      if (!d.siswa.length) { box.innerHTML = '<p class="text-muted small">Belum ada siswa yang nilainya lengkap.</p>'; return; }
-      if (!el('mkMin').value) el('mkMin').placeholder = d.min; if (!el('mkMax').value) el('mkMax').placeholder = d.max;
-      box.innerHTML = `<div class="table-card"><div class="table-responsive mk-scroll"><table class="table mb-0 tbl-teks mk-tabel"><thead><tr><th>Siswa</th><th class="num">Nilai asli</th><th class="num">Mode adil</th><th class="num">Rentang khusus</th></tr></thead>
-        <tbody>${d.siswa.map(x => `<tr class="${mode === 'tuntas' ? 'pilih-tuntas' : 'pilih-adil'}"><td class="cell-title" data-label="Siswa"><span class="cell-main fw-normal">${escapeHtml(x.nama)}</span></td><td class="num" data-label="Nilai asli">${formatDesimal(x.nilaiAsli)}</td>
-          <td class="num col-adil" data-label="Mode adil"><span class="grade-pill ${x.tuntasAdil ? 'tuntas' : 'katrol'}">${formatDesimal(x.akhirAdil)}</span></td>
-          <td class="num col-tuntas" data-label="Rentang khusus"><span class="grade-pill ${x.tuntasRentang === false ? 'katrol' : x.nilaiAsli < d.kkm ? 'tuntas-katrol' : 'tuntas'}">${formatDesimal(x.akhirTuntas)}</span></td></tr>`).join('')}</tbody></table></div></div>`;
-    } catch (e) { handleLoadError('mkPratinjau', e, tampil); }
-  }, 350);
-  form.addEventListener('change', tampil); el('mkMin').addEventListener('input', tampil); el('mkMax').addEventListener('input', tampil);
-  form.querySelectorAll('[data-mk-min]').forEach(b => b.onclick = () => {
-    form.querySelector('input[name=mkMode][value=tuntas]').checked = true;
-    el('mkMin').value = b.dataset.mkMin === 'KKM' ? '' : b.dataset.mkMin; el('mkMax').value = b.dataset.mkMax; tampil();
-  });
-  tampil();
-}
 
 /* ---------- v1.5 ABK, kunci nilai, riwayat, impor nilai ---------- */
 function pasangKunci(boxId, t) {
@@ -3411,7 +3360,7 @@ async function kunciNilaiUI() {
   if (!t) {
     if (cegahBelumSimpan()) return;
     openFormModal({ title: 'Kunci nilai kelas ini?', saveLabel: 'Kunci nilai',
-      bodyHtml: `<p>Setelah dikunci, nilai, tugas, remedial, penyesuaian, absensi, dan keaktifan kelas ini <b>tidak bisa diubah</b> sampai kuncinya dibuka. Cocok setelah nilai dikirim ke wali kelas atau rapor dicetak.</p>
+      bodyHtml: `<p>Setelah dikunci, nilai, tugas, remedial, penyesuaian, absensi, dan keaktifan kelas ini <b>tidak bisa diubah</b> sampai kuncinya dibuka. KKM dan aturan remedial kelas ini juga dibekukan, jadi mengubah KKM di Pengaturan tidak mengubah statusnya. Cocok setelah nilai dikirim ke wali kelas atau rapor dicetak.</p>
         <label class="form-label" for="knAlasan">Keterangan <span class="text-muted">(opsional)</span></label><input class="form-control" id="knAlasan" maxlength="100" placeholder="Contoh: Nilai rapor sudah dikirim ke wali kelas">`,
       onSubmit: async (form, btn, m) => { setBusy(btn, true);
         try { await callApi('kunciNilai', { ...nilKey(), kunci: true, alasan: el('knAlasan').value.trim() }, { sesudah: [['getNilai', nilKey()]] }); m.hide(); showToast('Nilai dikunci', 'Kelas ini aman dari perubahan tidak sengaja.', 'success'); loadNilai(); }
@@ -3582,7 +3531,6 @@ Object.assign(ACTIONS, {
   },
   'tugas-belum': b => tugasBelumModal(b.dataset.id),
   'penyesuaian': () => openPenyesuaian(),
-  'mode-katrol': () => openModeKatrol(),
   'abk-siswa': b => openAbkSiswa(b.dataset.id),
   'kunci-nilai': () => kunciNilaiUI(),
   'riwayat-nilai': () => riwayatNilaiUI(),
@@ -3657,7 +3605,7 @@ function hitungLangsung(sw) {
   const tg = TL.length ? rataTugasTepat(sw, din) : angka(sw.tugas), ut = angka(sw.uts), ua = angka(sw.uas);
   const kosong = [TL.length ? (!din.length ? 'tugas' : tg == null ? 'tugas (susulan)' : null) : (tg == null ? 'tugas' : null), ut == null ? 'UTS' : null, ua == null ? 'UAS' : null].filter(Boolean);
   if ([tg, ut, ua].some(v => Number.isNaN(v) || (v != null && (v < 0 || v > 100)))) return { raw: null, kosong };
-  if (!R) return { raw: h.skorMentah ?? h.asli ?? null, skor: h.asli ?? null, akhir: h.akhir ?? null, kosong };
+  if (!R) return { raw: h.skorMentah ?? h.asli ?? null, skor: h.asli ?? null, akhir: h.akhir ?? null, kosong, sementara: !!h.sementara };
   const kA = h.kAktif !== undefined ? h.kAktif : h.skorAktif, kH = h.kHadir !== undefined ? h.kHadir : h.skorAbsen;
   let raw = RumusNilai.skor({ tugas: tg, uts: ut, uas: ua, keaktifan: kA, kehadiran: kH }, R);
   const adj = (N.penyesuaian && (N.penyesuaian.efektif ?? N.penyesuaian.poin)) || 0;
@@ -3667,8 +3615,10 @@ function hitungLangsung(sw) {
   let akhir = Math.round(RumusNilai.petakan(raw, R) * 10) / 10, nilaiKkm = false;
   const st = TL.length ? { wajib: din.filter(t => !susulanTugas(sw.tugasNilai[t.id])).length, kumpul: din.filter(t => angkaTugas(sw.tugasNilai[t.id])).length } : null;
   const tanpaTugas = st ? st.wajib > 0 && st.kumpul === 0 : tg === 0;
-  if (R.nilaiKkm && skor < kkm && tanpaTugas && (h.maju || 0) === 0 && N.pertemuan > 0) { akhir = kkm; nilaiKkm = true; }
-  return { raw, skor, akhir, nilaiKkm, kkm, kosong };
+  // [REV 2026-12-30] W1: status final hanya bila UTS & UAS sudah ada (komponen berbobot 0 tidak ditunggu)
+  const sementara = (R.bobotUts > 0 && ut == null) || (R.bobotUas > 0 && ua == null);
+  if (!sementara && R.nilaiKkm && skor < kkm && tanpaTugas && (h.maju || 0) === 0 && N.pertemuan > 0) { akhir = kkm; nilaiKkm = true; }
+  return { raw, skor, akhir, nilaiKkm, kkm, kosong, sementara };
 }
 /** Tetap ada untuk kode lama: skor asli langsung (1 desimal). */
 function asliLangsung(sw) { return hitungLangsung(sw).skor ?? null; }
@@ -3678,6 +3628,7 @@ function statusNilai(sw) {
   const sama = a == null ? h.asli == null : h.asli != null && Math.abs(a - h.asli) < 0.05 && (ct || h.akhir == null || Math.abs((L.akhir ?? 0) - h.akhir) < 0.05);
   const dasar = { a, kkm, sama, raw: L.raw, akhir: L.akhir ?? null, nilaiKkm: !!L.nilaiKkm, kosong: L.kosong || [] };
   if (a == null) return { k: 'belum', ...dasar };
+  if (L.sementara) return { k: 'sementara', ...dasar };   // [REV 2026-12-30] W1
   const remidi = state.nilai.naikKkm !== false && h.remedial != null && h.remedial >= kkm;
   if (a >= kkm) return { k: 'tuntas', ...dasar };
   return { k: remidi ? 'remidi' : 'kurang', ...dasar };
@@ -3685,6 +3636,7 @@ function statusNilai(sw) {
 function pilStatusNilai(st, sw) {
   const ct = kelasContoh(), sementara = st.sama ? '' : ' is-sementara', judul = st.sama ? '' : ' title="Perkiraan dari nilai yang baru diketik. Simpan untuk memastikan."';
   if (st.k === 'belum') return '<span class="badge-st neutral"><i class="bi bi-hourglass" aria-hidden="true"></i>Belum ada nilai</span>';
+  if (st.k === 'sementara') return `<span class="badge-st neutral" title="Status tuntas atau remedial muncul setelah ${escapeHtml(st.kosong.filter(x => x === 'UTS' || x === 'UAS').join(' dan ') || 'UTS dan UAS')} terisi"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Sementara</span>`;
   if (st.k === 'tuntas') return `<span class="grade-pill tuntas${sementara}"${judul}><i class="bi bi-check-lg" aria-hidden="true"></i> Tuntas</span>`;
   if (st.k === 'remidi') return '<span class="grade-pill tuntas-remidi"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tuntas setelah remidi</span>';
   const tombol = st.sama && !state.nilai.terkunci ? `<button type="button" class="btn btn-sm btn-remidi" data-action="nil-remidi" data-id="${escapeHtml(sw.id)}" aria-label="Catat remidi ${escapeHtml(sw.nama)}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Remidi</button>` : '';
@@ -3699,7 +3651,7 @@ function segarkanHasilNilai(opts = {}) {
     const eA = document.querySelector(`[data-hasil-asli="${id}"]`), eK = document.querySelector(`[data-hasil-akhir="${id}"]`), eS = document.querySelector(`[data-hasil-status="${id}"]`);
     if (eA) {
       eA.innerHTML = st.a == null ? '–' : formatDesimal(st.a) + (st.kosong.length && !ct ? `<small class="nh-ket" title="Komponen yang belum ada dilewati, bobotnya dibagi ke komponen lain">tanpa ${escapeHtml(st.kosong.join(', '))}</small>` : '');
-      eA.classList.toggle('is-kurang', st.a != null && st.a < st.kkm);
+      eA.classList.toggle('is-kurang', st.a != null && st.a < st.kkm && st.k !== 'sementara');   // [REV 2026-12-30] W1: skor sementara tidak diberi warna merah
     }
     if (eK) eK.innerHTML = st.akhir == null ? '–' : `<span class="${st.sama ? '' : 'nh-kira'}"${st.sama ? '' : ' title="Perkiraan. Simpan untuk menghitung resmi."'}>${formatDesimal(st.akhir)}</span>`
       + (st.nilaiKkm ? '<small class="nh-ket nh-kkm" title="Tidak mengumpulkan tugas sama sekali, tidak pernah maju, dan skor di bawah KKM">nilai KKM</small>' : '');
@@ -4341,10 +4293,11 @@ mockSinkronTugas = function () {
       let raw = RumusNilai.skor({ tugas: tg, uts: mockDb.nilai[i][1], uas: mockDb.nilai[i][2], keaktifan: kA, kehadiran: kH }, R);
       const adj = mockDb.adj.efektif ?? mockDb.adj.poin ?? 0; if (raw != null && adj) raw = Math.max(0, Math.min(100, raw + adj));
       const kkm = sw.kkmKhusus ?? kkmG, skor = raw == null ? null : Math.round(raw * 10) / 10, rem = (mockDb.remedial['remedial|' + sw.id] || {}).nilai;
-      let akhir = raw == null ? null : Math.round(RumusNilai.petakan(raw, R) * 10) / 10, tuntas = skor == null ? null : skor >= kkm, via = false;
+      const sementara = raw != null && ((R.bobotUts > 0 && mockDb.nilai[i][1] == null) || (R.bobotUas > 0 && mockDb.nilai[i][2] == null));   // [REV 2026-12-30] W1
+      let akhir = raw == null ? null : Math.round(RumusNilai.petakan(raw, R) * 10) / 10, tuntas = skor == null || sementara ? null : skor >= kkm, via = false;
       if (tuntas === false && rem != null && rem >= kkm) { tuntas = true; via = true; }
       return { ...x, maju, hadirEfektif: hadirEf, skorKeaktifan: kA == null ? null : Math.round(kA * 10) / 10, skorAbsensi: Math.round(kH * 10) / 10, kAktif: kA, kHadir: kH,
-        skorMentah: raw, nilaiAsli: skor, nilaiKatrol: null, nilaiAkhir: akhir, nilaiKkm: false, tuntas, viaRemedial: via, lewatKatrol: false, kkm, kkmKhusus: sw.kkmKhusus ?? null, remedial: rem ?? null };
+        skorMentah: raw, nilaiAsli: skor, nilaiKatrol: null, nilaiAkhir: akhir, nilaiKkm: false, tuntas, sementara, viaRemedial: via, lewatKatrol: false, kkm, kkmKhusus: sw.kkmKhusus ?? null, remedial: rem ?? null };
     });
     r.urutan = { aman: true, dilewati: [], disamai: [], jumlahDisamai: 0, nilaiKkm: [] };
     return r;
@@ -4355,7 +4308,7 @@ mockSinkronTugas = function () {
     d.kkm = 70; d.rumus = mockRumus(p.idKelas || 'k8a'); d.pertemuan = 18; d.naikKkm = true; d.urutan = mockRekap().urutan;
     d.bobot = { tugas: d.rumus.bobotTugas, uts: d.rumus.bobotUts, uas: d.rumus.bobotUas, keaktifan: d.rumus.bobotKeaktifan, absensi: d.rumus.bobotKehadiran };
     d.siswa.forEach(s => { const x = rk[s.id] || {}; s.tugasNilai = { ...(mockDb.nt[s.id] || {}) };
-      s.hasil = { asli: x.nilaiAsli ?? null, akhir: x.nilaiAkhir ?? null, katrol: null, tuntas: x.tuntas ?? null, viaRemedial: !!x.viaRemedial, lewatKatrol: false, remedial: x.remedial ?? null,
+      s.hasil = { asli: x.nilaiAsli ?? null, akhir: x.nilaiAkhir ?? null, katrol: null, tuntas: x.tuntas ?? null, sementara: !!x.sementara, viaRemedial: !!x.viaRemedial, lewatKatrol: false, remedial: x.remedial ?? null,
         kkm: x.kkm ?? 70, skorAktif: x.skorKeaktifan ?? null, skorAbsen: x.skorAbsensi ?? null, kAktif: x.kAktif ?? null, kHadir: x.kHadir ?? null, maju: x.maju ?? 0, hadirEfektif: x.hadirEfektif ?? 0, nilaiKkm: false, skorMentah: x.skorMentah ?? null }; });
     return d;
   };

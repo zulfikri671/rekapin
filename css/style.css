@@ -1691,13 +1691,6 @@ tr.is-nonaktif .cell-main, tr.is-nonaktif td { color: var(--text-secondary); }
 /* v1.4.2 mode katrol */
 .grade-pill.tuntas-katrol { background: var(--st-s-soft); color: var(--st-s-text); }
 .nb-adj { row-gap: var(--space-3); }
-.mode-pilih { display: grid; gap: var(--space-2); }
-.mode-opt { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-lg); cursor: pointer; }
-.mode-opt:has(input:checked) { border-color: var(--accent-2); background: rgba(var(--accent-2-rgb), .08); }
-.mode-opt input { margin-top: 4px; width: 20px; height: 20px; flex: none; accent-color: var(--accent-2); }
-.mode-opt b { display: inline; } .mode-opt small { display: block; color: var(--text-secondary); font-size: var(--fs-xs); margin-top: 2px; }
-.mk-scroll { max-height: 300px; overflow-y: auto; }
-.mk-tabel tr.pilih-adil .col-tuntas, .mk-tabel tr.pilih-tuntas .col-adil { opacity: .55; }
 /* v1.4.3 tampilan siswa (kelas contoh) */
 .grade-pill.remidi { background: var(--st-a-soft); color: var(--st-a-text); }
 
